@@ -15,29 +15,78 @@ def choose_run(files, valid, issue):
     return max(ok, key=lambda f: (f[0], f[2])) if ok else None
 
 
-def fit_logistic(rows, y, names, c=1.0, iters=400, lr=0.5):
-    """L2 logistic (penalty on weights, not the intercept), features standardised on the training rows only."""
-    n, k = len(rows), len(names)
-    mu = [sum(r[nm] for r in rows) / n for nm in names]
-    sd = [math.sqrt(sum((r[nm] - m) ** 2 for r in rows) / n) or 1.0 for nm, m in zip(names, mu)]
-    xs = [[(r[nm] - m) / s for nm, m, s in zip(names, mu, sd)] for r in rows]
-    w, b, lam = [0.0] * k, 0.0, 1.0 / (c * n)
-    for _ in range(iters):
-        gw, gb = [0.0] * k, 0.0
+def _solve(a, b):
+    """Gaussian elimination with partial pivoting (small symmetric positive-definite systems)."""
+    n = len(b)
+    m = [row[:] + [bi] for row, bi in zip(a, b)]
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(m[r][col]))
+        m[col], m[piv] = m[piv], m[col]
+        for r in range(col + 1, n):
+            f = m[r][col] / m[col][col]
+            for c2 in range(col, n + 1):
+                m[r][c2] -= f * m[col][c2]
+    x = [0.0] * n
+    for r in range(n - 1, -1, -1):
+        x[r] = (m[r][n] - sum(m[r][c2] * x[c2] for c2 in range(r + 1, n))) / m[r][r]
+    return x
+
+
+def _sigmoid(z):
+    return 1.0 / (1.0 + math.exp(-max(-30.0, min(30.0, z))))
+
+
+def fit_logistic(rows, y, names, c=1.0, tol=1e-8, max_iter=100):
+    """L2-regularised logistic regression: minimises mean log-loss + (1/(2 C n)) * |w|^2 (the intercept is not penalised),
+    on features standardised with the training rows only. Solved by Newton's method (IRLS) with step halving, iterated
+    until the largest gradient component is below `tol` or the Newton step is below 1e-10 (converged to rounding); a fit that doesn't converge in `max_iter` steps raises
+    RuntimeError (ws12 item 2: solver accuracy, not tuning; C stays fixed). The model records the iteration count."""
+    n0 = len(rows)
+    mu = [sum(r[nm] for r in rows) / n0 for nm in names]
+    sd = [math.sqrt(sum((r[nm] - m) ** 2 for r in rows) / n0) or 1.0 for nm, m in zip(names, mu)]
+    xs = [[1.0] + [(r[n] - m) / s for n, m, s in zip(names, mu, sd)] for r in rows]
+    n, k = len(xs), len(names) + 1
+    lam = 1.0 / (c * n)
+    beta = [0.0] * k
+
+    def loss(bv):
+        s = 0.0
         for x, yy in zip(xs, y):
-            z = b + sum(wi * xi for wi, xi in zip(w, x))
-            e = 1.0 / (1.0 + math.exp(-max(-30.0, min(30.0, z)))) - yy
-            gb += e
-            for j in range(k):
-                gw[j] += e * x[j]
-        b -= lr * gb / n
-        w = [wi - lr * (g / n + lam * wi) for wi, g in zip(w, gw)]
-    return {"names": names, "mu": mu, "sd": sd, "w": w, "b": b}
+            z = sum(bi * xi for bi, xi in zip(bv, x))
+            s += math.log1p(math.exp(-abs(z))) + max(z, 0.0) - yy * z
+        return s / n + 0.5 * lam * sum(bi * bi for bi in bv[1:])
+
+    for it in range(1, max_iter + 1):
+        g = [0.0] * k
+        h = [[0.0] * k for _ in range(k)]
+        for x, yy in zip(xs, y):
+            p = _sigmoid(sum(bi * xi for bi, xi in zip(beta, x)))
+            wgt = p * (1.0 - p)
+            for a in range(k):
+                g[a] += (p - yy) * x[a] / n
+                for b in range(k):
+                    h[a][b] += wgt * x[a] * x[b] / n
+        for a in range(1, k):
+            g[a] += lam * beta[a]
+            h[a][a] += lam
+        gmax = max(abs(v) for v in g)
+        if gmax < tol:
+            return {"names": names, "mu": mu, "sd": sd, "w": beta[1:], "b": beta[0], "iterations": it - 1, "grad_max": gmax}
+        step = _solve(h, g)
+        if max(abs(s) for s in step) < 1e-10:
+            return {"names": names, "mu": mu, "sd": sd, "w": beta[1:], "b": beta[0], "iterations": it - 1, "grad_max": gmax}
+        f0, t_ = loss(beta), 1.0
+        while True:
+            new = [bi - t_ * si for bi, si in zip(beta, step)]
+            if loss(new) <= f0 or t_ < 1e-8:
+                break
+            t_ /= 2.0
+        beta = new
+    raise RuntimeError("logistic fit did not converge in %d Newton steps" % max_iter)
 
 
 def predict(model, row):
-    z = model["b"] + sum(wi * (row[n] - m) / s for wi, n, m, s in zip(model["w"], model["names"], model["mu"], model["sd"]))
-    return 1.0 / (1.0 + math.exp(-max(-30.0, min(30.0, z))))
+    return _sigmoid(model["b"] + sum(wi * (row[n] - m) / s for wi, n, m, s in zip(model["w"], model["names"], model["mu"], model["sd"])))
 
 
 def cross_validate(units, names):
@@ -64,8 +113,14 @@ def brier(pairs):
 
 
 def cluster_bootstrap_diff(base_pairs, cand_pairs, reps=2000, seed=20261231):
-    """95% interval of Brier(candidate) - Brier(baseline), resampling whole clusters."""
-    key = lambda u: (u["cluster"], u["case"], u["id"])
+    """95% interval of Brier(candidate) - Brier(baseline), resampling whole clusters. Units are paired by (cluster, case, id);
+    duplicate keys, or baseline and candidate covering different units, raise ValueError (as E-7 revision 2)."""
+    key = lambda u: (u["cluster"], u["case"], u.get("id"))
+    bkeys, ckeys = [key(u) for u, _ in base_pairs], [key(u) for u, _ in cand_pairs]
+    if len(set(bkeys)) != len(bkeys) or len(set(ckeys)) != len(ckeys):
+        raise ValueError("duplicate unit keys (cluster, case, id) in the predictions")
+    if set(bkeys) != set(ckeys):
+        raise ValueError("baseline and candidate predictions cover different units")
     bmap = {key(u): p for u, p in base_pairs}
     cl = {}
     for u, p in cand_pairs:
@@ -123,5 +178,7 @@ def synthetic(base, cand, n_cases=40, per_case=8, signal=1.0, seed=1):
 
 
 def null_check(base, cand, n=10, max_false=1, **kw):
+    """On no-signal data the candidate may pass at most max_false of n datasets, and every dataset must clear the power floor
+    (so the check can't pass by being empty). 400 resamples per dataset for speed; the real run uses 2000."""
     dec = [evaluate(synthetic(base, cand, signal=0.0, seed=200 + i, **kw), base, cand, reps=400)["decision"] for i in range(n)]
-    return dec.count("pass") <= max_false, dec.count("pass"), dec
+    return dec.count("pass") <= max_false and "underpowered" not in dec, dec.count("pass"), dec

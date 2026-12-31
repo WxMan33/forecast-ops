@@ -3,9 +3,19 @@ import math
 import os
 import sys
 
-sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "wintercards"))  # appended (lesson 8259824361)
-import cardkit as K  # noqa: E402
-import winterfeatures as W  # noqa: E402
+import importlib.util  # noqa: E402
+
+
+def _load(name):
+    """Load by file path, so neither sys.path order nor an installed package of the same name matters (ws12, M-14 item 10)."""
+    spec = importlib.util.spec_from_file_location("wintercards_" + name, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "wintercards", name + ".py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+K = _load("cardkit")
+W = _load("winterfeatures")
 
 FAILS = []
 
@@ -56,6 +66,54 @@ check("bootstrap: one cluster -> exact difference", abs(lo - (0.01 - 0.25)) < 1e
 rows = [{"a": float(i)} for i in range(40)]
 yy = [int(i >= 20) for i in range(40)]
 check("logistic: smaller C shrinks the weight (L2)", abs(K.fit_logistic(rows, yy, ("a",), c=0.01)["w"][0]) < abs(K.fit_logistic(rows, yy, ("a",))["w"][0]))
+
+# revision 2 engine fixes (as E-7 revision 2, ws12 8260145590)
+b0 = K.cross_validate(units, W.E5_BASE)
+c0 = K.cross_validate(units, W.E5_CAND)
+try:
+    K.cluster_bootstrap_diff([(dict(u, id=None), p) for u, p in b0], [(dict(u, id=None), p) for u, p in c0], reps=50)
+    check("r2: duplicate unit keys are refused", False)
+except ValueError:
+    check("r2: duplicate unit keys are refused", True)
+try:
+    K.cluster_bootstrap_diff(b0, c0[1:], reps=50)
+    check("r2: baseline and candidate must cover the same units", False)
+except ValueError:
+    check("r2: baseline and candidate must cover the same units", True)
+mfit = K.fit_logistic([u["x"] for u in units], [u["y"] for u in units], W.E5_CAND)
+check("r2: the fit converges (gradient ~0, iterations recorded)", mfit["grad_max"] < 1e-8 and mfit["iterations"] >= 1)
+try:
+    K.fit_logistic([u["x"] for u in units], [u["y"] for u in units], W.E5_CAND, max_iter=1)
+    check("r2: a fit that doesn't converge is refused", False)
+except RuntimeError:
+    check("r2: a fit that doesn't converge is refused", True)
+import math as _m  # noqa: E402
+_rows, _yy, _nm = [u["x"] for u in units], [u["y"] for u in units], W.E5_CAND
+for _c in (1.0, 0.01):
+    _f = K.fit_logistic(_rows, _yy, _nm, c=_c)
+    _z = [[(r[n] - mu) / sd for n, mu, sd in zip(_nm, _f["mu"], _f["sd"])] for r in _rows]
+    _p = [1 / (1 + _m.exp(-(_f["b"] + sum(w * x for w, x in zip(_f["w"], zz))))) for zz in _z]
+    _N = len(_rows)
+    _g0 = sum(pp - yv for pp, yv in zip(_p, _yy)) / _N
+    _gw = [sum((pp - yv) * zz[j] for pp, yv, zz in zip(_p, _yy, _z)) / _N + _f["w"][j] / (_c * _N) for j in range(len(_nm))]
+    check("r2: optimality checked independently at C=%g (intercept unpenalised, weights penalised 1/(C n))" % _c, abs(_g0) < 1e-7 and max(map(abs, _gw)) < 1e-7)
+check("r2: the exact Newton Hessian converges in a few steps even when strongly penalised (C=0.001)",
+      K.fit_logistic(_rows, _yy, _nm, c=0.001)["iterations"] <= 10)
+import random  # noqa: E402
+_r = random.Random(5)
+_n, _k = _r.choice([4, 6, 8, 12]), _r.choice([1, 2, 3])
+_rows = [{"a%d" % j: _r.choice([_r.gauss(0, 1), _r.gauss(0, 1) * 50]) for j in range(_k)} for _ in range(_n)]
+_y = [_r.randint(0, 1) for _ in _rows]
+_c = _r.choice([1.0, 1e3, 1e6])
+try:
+    K.fit_logistic(_rows, _y, tuple("a%d" % j for j in range(_k)), c=_c)
+    check("r2: near-separable data with a weak penalty still converges (step halving)", True)
+except RuntimeError:
+    check("r2: near-separable data with a weak penalty still converges (step halving)", False)
+_pf = K.power_floor
+K.power_floor = lambda *a, **kw: False
+check("r2: null_check fails if any dataset is underpowered", not K.null_check(W.E5_BASE, W.E5_CAND, n=2)[0])
+K.power_floor = _pf
 
 # E-5 label
 def hour(vis=0.25, tf=25, pid="NP", fog_minutes=60, n=60):
