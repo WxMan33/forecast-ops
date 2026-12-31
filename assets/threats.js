@@ -329,7 +329,7 @@
     }
     return h + `<p class="lg-note">Airport conditions are for the airport (TAF: within 5 statute miles), not the venue.</p>`;
   }
-  const t0 = (iso) => new Date(iso).toLocaleString("en-US", { timeZone: tz(), weekday: "short", hour: "numeric", minute: "2-digit" });
+  const t0 = (iso) => FX.wkTime(Date.parse(iso), tz(), true); // "Thu 5:00 PM" in every browser (no older-ICU comma)
   function avDetail(p) {
     const rows = p.kind === "metar" ? [["Observed", esc(t(p.observed, true)) + ` <span class="mono">${esc(zt(p.observed))}</span>`], ["Flight category", esc(p.category)], ["Conditions", esc((p.ceiling != null ? "ceiling " + p.ceiling + " ft · " : "") + (p.visText ? "visibility " + p.visText + " mi · " : "") + (p.wind != null ? "wind " + p.wind + (p.gust ? "G" + p.gust : "") + " kt" : "") + (p.wx ? " · " + p.wx : ""))], ["Raw", `<span class="mono">${esc(p.raw)}</span>`]]
       : [["Issued", esc(t(p.issued, true)) + ` <span class="mono">${esc(zt(p.issued))}${p.amended ? " AMD" : ""}</span>`], ["Valid", esc(t(p.validStart, true) + " → " + t(p.validEnd, true))], ["Periods", p.periods.map((pd) => esc((pd.change === "BASE" ? "Base" : pd.change) + (pd.prob ? " " + pd.prob + "%" : "") + " " + t0(pd.from) + "–" + t0(pd.to) + ": " + (pd.category || "") + (pd.ceiling != null ? ", ceiling " + pd.ceiling + " ft" : "") + (pd.wind ? ", wind " + pd.wind + (pd.gust ? "G" + pd.gust : "") + " kt" : "") + (pd.wx ? ", " + pd.wx : ""))).join("<br>")], ["Raw", `<span class="mono">${esc(p.raw)}</span>`]];
@@ -639,7 +639,7 @@
   }
   const pctTxt = (v) => (v >= 5 ? v + "%" : "under 5%");
   const winSpan = (w) => t(w.start, true) + " → " + t(w.end, true);
-  const winShort = (w) => new Date(w.start).toLocaleString("en-US", { timeZone: tz(), weekday: "short", hour: "numeric" }) + " → " + new Date(w.end).toLocaleString("en-US", { timeZone: tz(), weekday: "short", hour: "numeric" });
+  const winShort = (w) => FX.wkTime(Date.parse(w.start), tz()) + " → " + FX.wkTime(Date.parse(w.end), tz());
   function topLevel(o) { let lv = null; for (const L of FX.WSSI_LEVELS) if (o && o[L] >= 30) lv = L; return lv; }
   function winterPanel() {
     const ws = wssiWins(), w = curWin(), vw = venueWssi(), st = data.state.wssip;
@@ -1858,7 +1858,7 @@
     const ls = vis(D.ls), lt = ["tornado", "wind", "hail"].filter((k) => ls.some((p) => p.type === k));
     if (lt.length) parts.push(`<div data-lg-group="reports"><div class="lg-h">Storm reports · last 24 h</div>${lt.map((k) => lgLine({ kind: "lsr", type: k }, { tornado: "Tornado", wind: "Wind damage", hail: "Hail" }[k])).join("")}</div>`);
     /* fields that cover the whole view while they are drawn */
-    if (S.radar && isLive() && radar.valid) parts.push(`<div data-lg-group="radar"><div class="lg-h">Radar · NOAA MRMS${radar.valid ? " · " + esc(t(radar.valid)) : ""}</div><div class="lg-radar" aria-hidden="true"></div><div class="lg-note">Light → heavy rain and hail, under the hazards</div></div>`);
+    if (S.radar && isLive() && radar.valid) parts.push(`<div data-lg-group="radar"><div class="lg-h">Radar · NOAA MRMS${radar.valid ? " · " + esc(t(radar.valid)) : ""}</div><div class="lg-radar" aria-hidden="true"></div><div class="lg-note">Light → heavy rain and hail, under the hazards</div><div class="lg-note">${esc(RADAR_CREDIT)}</div></div>`);
     if (day && S.model && !wv && !fv && !rainView()) parts.push(`<div data-lg-group="model"><div class="lg-h">Our research model · ${esc(S.hazard)} within 25 mi</div><div class="lg-bands">${G.BANDS.map(([, c, l]) => `<span class="lg-band"><i style="background:${c}"></i>${l}</span>`).join("")}</div><div class="lg-note">Experimental, not an official forecast${isLive() ? "" : ". Demo values"}. Hatching: no model guidance.</div>${(() => { const f = modelField(day); return f.values ? "" : `<div class="lg-note"><b>${esc(f.reason)}</b></div>`; })()}</div>`);
     if (S.layers.aviation) {
       const ap = avProducts().filter((p) => lgVis(p, v)).length, en = enShown().filter((x) => lgVis(x, v)), rp = en.some((x) => x.kind === "pirep"), ad = en.some((x) => x.kind !== "pirep"), gt = S.gtg.on && gtg.state === "ok", ic = S.ifi.on && ifi.state === "ok";
@@ -1946,6 +1946,9 @@
   /* radar fades at street zoom, so streets and buildings under a storm stay readable (it keeps its national-scale strength to zoom 9) */
   const RADAR_OPACITY = ["interpolate", ["linear"], ["zoom"], 9, 0.6, 12, 0.45, 15, 0.32];
   const radarAgeMin = () => (radar.valid ? Math.round((Date.now() - Date.parse(radar.valid)) / 60e3) : null);
+  /* the credit wherever MRMS imagery is shown (ws11's licence register r9: the mosaics include Canadian radars under ECCC's
+     end-use licence). Text only: no logos, nothing implying endorsement */
+  const RADAR_CREDIT = "Radar data: NOAA/NSSL MRMS. Data Source: Environment and Climate Change Canada.";
   const radarText = () => "NOAA MRMS radar image " + t(radar.valid) + " (" + radarAgeMin() + " min old" + (radarAgeMin() > 20 ? ", delayed" : "") + ")";
   function radarTick() {
     if (document.hidden && radar.lastOk) return;
@@ -1960,7 +1963,7 @@
     if (!radar.timer) { radar.state = radar.lastOk ? radar.state : "loading"; radarTick(); radar.timer = setInterval(radarTick, 5 * 60e3); }
     if (!radar.valid) return;
     const url = Live.RADAR_TILE_URL + "&t=" + Date.parse(radar.valid); // a new image time is a new URL; the same one is reused from the cache
-    if (!map.getSource("radar")) { map.addSource("radar", { type: "raster", tiles: [url], tileSize: 256, attribution: "NOAA MRMS radar" }); map.addLayer({ id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": RADAR_OPACITY, "raster-fade-duration": 0 } }, window.PB && map.getLayer(window.PB.SLOTS.radar) ? window.PB.SLOTS.radar : map.getLayer("outlook-fill") ? "outlook-fill" : undefined); }
+    if (!map.getSource("radar")) { map.addSource("radar", { type: "raster", tiles: [url], tileSize: 256, attribution: RADAR_CREDIT }); map.addLayer({ id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": RADAR_OPACITY, "raster-fade-duration": 0 } }, window.PB && map.getLayer(window.PB.SLOTS.radar) ? window.PB.SLOTS.radar : map.getLayer("outlook-fill") ? "outlook-fill" : undefined); }
     else if (radar.tiles !== url) map.getSource("radar").setTiles([url]);
     radar.tiles = url; map.setLayoutProperty("radar", "visibility", "visible");
   }
@@ -2237,7 +2240,7 @@
       $("txLyrAdvN").textContent = adv.length ? adv.length + " on" : ""; }
     pop.querySelectorAll("input[data-show]").forEach((i) => { i.checked = !!S.show[i.dataset.show]; }); pop.querySelectorAll("input[data-gauges]").forEach((i) => { i.checked = i.value === S.gauges; });
     { const ri = pop.querySelector("input[data-radar]"); ri.checked = !!S.radar && isLive(); ri.disabled = !isLive();
-      $("txRadarNote").textContent = !isLive() ? "Live only: current radar doesn't belong on a demo or a replay" : S.radar && radar.valid ? radarText() : "NOAA MRMS base reflectivity · refreshed every 5 minutes while on · about 0.3 MB per view"; }
+      $("txRadarNote").textContent = !isLive() ? "Live only: current radar doesn't belong on a demo or a replay" : S.radar && radar.valid ? radarText() + " · " + RADAR_CREDIT : "NOAA MRMS base reflectivity · refreshed every 5 minutes while on · about 0.3 MB per view"; }
     $("txLayersSum").textContent = layersSummary(); $("txLayersBtn").setAttribute("aria-label", "Layers: " + layersSummary() + " on. Open to change");
     // the panel's state line: time and layers stay in view while the details scroll; layers not drawn now, briefly why
     const missing = LAYER_KEYS.filter((k) => S.layers[k] && layerNote(k) && !(k === "aviation" && viewDay())) /* aviation is partly drawn in Day 2/3: the picker says which part */, cur = missing.filter((k) => ["smoke", "tropical", "coastal", "heat", "wind"].includes(k)), own = missing.filter((k) => !["smoke", "tropical", "coastal", "heat", "wind"].includes(k));

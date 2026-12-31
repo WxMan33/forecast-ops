@@ -27,7 +27,7 @@
       rerender();
     }
     const cyc = (ms) => TA.cycleLabel(ms);
-    const fmt = (k, v) => (v == null ? "—" : k === "qpf" ? `${v.toFixed(2)}″` : k === "sn" ? `${v.toFixed(1)}″` : ["onset", "end"].includes(k) ? new Date(v).toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric" }) : typeof v === "number" ? `${v.toFixed(0)}°F` : String(v));
+    const fmt = (k, v) => (v == null ? "—" : k === "qpf" ? `${v.toFixed(2)}″` : k === "sn" ? `${v.toFixed(1)}″` : ["onset", "end"].includes(k) ? `${new Date(v).toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short" })} ${new Date(v).toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric" })}` /* apart: no older-ICU comma */ : typeof v === "number" ? `${v.toFixed(0)}°F` : String(v));
     function result() { return st.status === "ready" ? TA.trend(st.index, st.files, st.lag) : null; }
     function newest() { const ids = (st.index.cycles || []).filter((c) => Object.values(c.sources).some((s) => s.identity === "confirmed-run")); return ids.length ? Date.parse(ids[0].cycle) : null; }
     function linesHtml(lines, day) {
