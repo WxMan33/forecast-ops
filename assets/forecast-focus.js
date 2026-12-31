@@ -10,8 +10,14 @@ function mount({O,C,initialBrief=false}){
  /* shared CVG run archive (run-to-run trends); this browser's saved updates stay below as the fallback */
  /* the CVG trend archive is built from Open-Meteo runs (forecast-ops-maps archive/trends.js): never on the commercial profile */
  const AR=!(root.OpsData&&root.OpsData.commercial===true)&&root.TrendArchiveUI&&root.TrendArchive?root.TrendArchiveUI.create({E,dayLabel:d=>dayLabel(d),name:id=>(state&&state.names[id])||id,rerender:()=>{if(state)render();},base:TRENDS_PARAM||undefined}):null;
- function applyMode(){document.body.classList.toggle('brief-view',brief);$('briefingView').hidden=!brief;$('viewMode').textContent=brief?'Meteorologist view':'Decision briefing';$('viewMode').setAttribute('aria-pressed',String(brief));const u=new URL(location.href);if(brief)u.searchParams.set('view','brief');else u.searchParams.delete('view');history.replaceState(null,'',u);}
- const mobile=matchMedia('(max-width: 900px)');$('forecastControls').open=!mobile.matches;mobile.addEventListener('change',e=>{$('forecastControls').open=!e.matches;});
+ function applyMode(){document.body.classList.toggle('brief-view',brief);$('briefingView').hidden=!brief;$('viewMode').textContent=brief?'Meteorologist view':'Decision briefing';$('viewMode').setAttribute('aria-pressed',String(brief));const u=new URL(location.href);if(brief)u.searchParams.set('view','brief');else u.searchParams.delete('view');history.replaceState(null,'',u);placeTools();}
+ const mobile=matchMedia('(max-width: 900px)');$('forecastControls').open=!mobile.matches;mobile.addEventListener('change',e=>{$('forecastControls').open=!e.matches;placeTools();});
+ /* one Forecast tools group (Brad, #84 8256429475): under Fetch models on desktop; under the folded controls on phones; at the top of
+    the main column in the briefing, where the side is hidden. Moved, never copied, so each control keeps its one id and tab stop */
+ function placeTools(){const t=$('forecastTools');if(!t)return;
+  if(brief){const m=document.querySelector('.main');if(t.parentNode!==m)m.insertBefore(t,$('briefingView'));}
+  else if(mobile.matches){const c=$('forecastControls');if(t.previousElementSibling!==c)c.after(t);}
+  else{const r=$('runCard');if(t.parentNode!==r)r.querySelector('.row').after(t);}}
  $('viewMode').onclick=()=>{brief=!brief;applyMode();if(state)render();};applyMode();
  function nowFormat(t){const d=new Date(t),z=state.data.tz;return d.toLocaleString('en-US',{timeZone:z,weekday:'short'})+' '+d.toLocaleString('en-US',{timeZone:z,hour:'numeric',minute:'2-digit',timeZoneName:'short'});} /* apart: older ICU adds a comma */
  function dayLabel(d){return O.fmtDay(d);}

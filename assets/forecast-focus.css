@@ -12,6 +12,12 @@
 .forecast-toolbar {display:flex;justify-content:flex-end;align-items:center;gap:6px;padding:0;min-width:0}
 .forecast-toolbar > .forecast-jumps {display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .forecast-toolbar .btn {white-space:nowrap}
+/* Forecast tools in the Run card (desktop) or under the folded controls (phones): left-aligned, wrapping, no row of its own above the hazards */
+.side .forecast-toolbar {justify-content:flex-start;flex-wrap:wrap;gap:4px 6px;margin-top:10px}
+.side .forecast-toolbar .kicker {flex-basis:100%}
+.side .forecast-jumps {justify-content:flex-start}
+.side > .forecast-toolbar {margin-top:8px;padding:0 2px}
+.main > .forecast-toolbar .kicker {display:none}
 .kicker {display:block;color:var(--muted);font:700 10px/1.5 system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase}
 .focus-heading,.brief-top {display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .focus-heading h2,.brief-top h2,.brief-headline h2 {margin:3px 0 10px;line-height:1.25;letter-spacing:-.02em}
@@ -131,7 +137,8 @@ body.wide-main.forecast-focus:not(.brief-view) .workspace {grid-template-columns
 .forecast-focus #tiles .s { font-size:11px; line-height:1.5; }
 .forecast-toolbar .btn { text-decoration:none; }
 .forecast-focus table.daily th { padding-top:13px; padding-bottom:10px; font-size:10px; letter-spacing:.035em; }
-.forecast-focus table.daily td { padding-top:10px; padding-bottom:10px; vertical-align:middle; }
+.forecast-focus table.daily td { padding-top:4px; padding-bottom:4px; line-height:1.25; vertical-align:middle; } /* dense rows (Brad, #84 8256215539) */
+.forecast-focus table.daily td .msg { line-height:1.2; }
 .forecast-focus table.daily td.day { font-family:var(--font-body); font-weight:750; letter-spacing:.01em; }
 .forecast-focus table.daily tr[data-k]:hover { background:color-mix(in srgb,var(--accent) 5%,transparent); }
 .forecast-focus table.daily tr.is-today>td:first-child { box-shadow:inset 2px 0 var(--accent); padding-left:10px; }
