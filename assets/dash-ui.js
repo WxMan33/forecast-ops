@@ -56,7 +56,8 @@
     return `<div class="dash-row" data-dash="guidance" data-state="ok">${parts.join(" ")}</div>`; // spaces so the row reads as words, not run together
   }
 
-  /* D: rows [{ name, cells: [{ color | colors: [a, b], text?, title? } | null], endText? }], axis { labels: [text | { text, day }], now?, label? }; a day label stays visible on phones.
+  /* D: rows [{ name, cells: [{ color | colors: [a, b], text?, title? } | null], endText? }], axis { labels: [text | { text, day }], now?, label?, ndText? }; a day label stays visible on phones;
+     ndText (e.g. "—") is printed inside every hatched no-data cell.
      label names the scrolling box (role=region) when the strip scrolls; without it the box gets no role and no name.
      text is a short visible code (S, R, FZRA, PL) so a type reads without colour or hover.
      null, or a cell without a usable #hex or var(--…) colour (or pair), inside a row = no data for that step (hatched). Steps after a row's last cell = its data has ended (marked,
@@ -67,12 +68,13 @@
     if (!list.length || !n) return `<div class="dash-strip" data-dash="strip">${stateLine("missing", WORDS.na)}</div>`;
     const cols = `style="grid-template-columns: 64px repeat(${n}, minmax(0, 1fr))"`;
     const now = (i) => (ax.now === i ? " now" : "");
+    const ndTx = has(ax.ndText) ? esc(ax.ndText) : ""; // printed inside each hatched no-data cell, e.g. "—"
     const row = (r) => {
       const cells = Array.isArray(r.cells) ? r.cells : [], endWords = has(r.endText) ? r.endText : WORDS.na;
       let h = "";
       for (let i = 0; i < n; i++) {
         if (i >= cells.length) h += `<span class="strip-cell dash-end${now(i)}" title="${esc(endWords)}"></span>`;
-        else if (!bgOf(cells[i])) h += `<span class="strip-cell dash-nd${now(i)}" title="${esc(WORDS.na)}"></span>`;
+        else if (!bgOf(cells[i])) h += `<span class="strip-cell dash-nd${now(i)}" title="${esc(WORDS.na)}">${ndTx}</span>`;
         else { const c = cells[i], tx = has(c.text);
           h += `<span class="strip-cell${tx ? " dash-tx" : ""}${now(i)}" style="background:${bgOf(c)}"${has(c.title) ? ` title="${esc(c.title)}"` : ""}>${tx ? esc(c.text) : ""}</span>`; }
       }

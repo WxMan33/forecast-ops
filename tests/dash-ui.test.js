@@ -107,6 +107,15 @@ const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").repl
   // a label may be { text, day: true }: the first tick of a day, kept visible on phones (ws4, 8248928254)
   const dd = D.sourceStrip([{ name: "N", cells: [{ color: "#abc" }, { color: "#abc" }] }], { labels: ["7pm", { text: "Fri<", day: true }] });
   A.match(dd, /<span class="dash-tick">7pm<\/span><span class="dash-tick dash-day">Fri&lt;<\/span>/, "a day tick carries dash-day; its text is escaped; plain strings are unchanged");
+  // axis.ndText: a short text printed inside every hatched no-data cell (ws4: so Winter needn't patch the HTML)
+  const ndRows = [{ name: "N", cells: [{ color: "#abc", text: "S" }, null, { title: "t" }] }, { name: "H", cells: [null] }];
+  const ndAx = { labels: ["a", "b", "c"], now: 1 };
+  const nd = D.sourceStrip(ndRows, { ...ndAx, ndText: "—" });
+  A.equal((nd.match(/class="strip-cell dash-nd[^"]*"[^>]*>—<\/span>/g) || []).length, 3, "every no-data cell prints ndText");
+  A.doesNotMatch(nd, /dash-end[^"]*"[^>]*>—/, "ended cells stay empty");
+  A.equal(nd, D.sourceStrip(ndRows, ndAx).replace(/(<span class="strip-cell dash-nd[^"]*"[^>]*>)<\/span>/g, "$1—</span>"), "same bytes as Winter's page-side replace, so swapping it changes nothing");
+  A.match(D.sourceStrip(ndRows, { ...ndAx, ndText: "<x>" }), /dash-nd[^"]*"[^>]*>&lt;x&gt;<\/span>/, "ndText is escaped");
+  A.doesNotMatch(D.sourceStrip(ndRows, ndAx), /dash-nd[^"]*"[^>]*>[^<]/, "without ndText the hatch stays empty (unchanged)");
   // a cell with no usable colour is no data (hatched), never an unfilled cell that reads as quiet (ws4, 8244456475)
   const odd = D.sourceStrip([{ name: "X", cells: [{ title: "t" }, { color: "" }, { color: "red;background-image:url(x)" }, { color: "#22c55e" }, { color: "var(--monitor)" }, { color: "#abc" }] }], { labels: ["a", "b", "c", "d", "e", "f"] });
   const oc = [...odd.matchAll(/<span class="strip-cell([^"]*)"([^>]*)>/g)].map((c) => [c[1].trim(), (c[2].match(/style="([^"]*)"/) || [])[1] || ""]);
