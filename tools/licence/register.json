@@ -1,7 +1,7 @@
 {
   "schema": "licence-register/1",
-  "revision": "r19",
-  "updated": "2026-12-31T21:30Z",
+  "revision": "r20",
+  "updated": "2026-12-31T22:00Z",
   "human_register": "https://github.com/WxMan33/heads-up/issues/84#issuecomment-8257418735",
   "owner": "ws11 (with ws2 for data and ws9)",
   "rules": [
@@ -82,7 +82,11 @@
       "id": "page-nhc",
       "scope": "whole host",
       "hosts": [
-        "www.nhc.noaa.gov"
+        "www.nhc.noaa.gov",
+        "mapservices.weather.noaa.gov"
+      ],
+      "paths": [
+        "mapservices.weather.noaa.gov/tropical/"
       ],
       "used_by": [
         "Threats"
@@ -120,6 +124,7 @@
     {
       "id": "page-awc-us",
       "scope": "US-originated METAR, TAF, SIGMET, G-AIRMET, PIREP",
+      "split_by": "station or FIR id (US-originated only), not path: the /api/awc proxy must check it",
       "hosts": [
         "aviationweather.gov"
       ],
@@ -140,6 +145,7 @@
     {
       "id": "page-awc-non-us",
       "scope": "non-US station or FIR data",
+      "split_by": "station or FIR id (non-US), not path",
       "hosts": [
         "aviationweather.gov"
       ],
@@ -203,6 +209,26 @@
         "wxman33.github.io",
         "raw.githubusercontent.com"
       ],
+      "paths": [
+        "wxman33.github.io/forecast-ops/feeds/points/nbm-sites.json",
+        "wxman33.github.io/forecast-ops/feeds/points/hrrr-sites.json",
+        "wxman33.github.io/forecast-ops/feeds/points/hrrr-snowmaking-region.json",
+        "wxman33.github.io/forecast-ops/feeds/points/gfs-sites.json",
+        "wxman33.github.io/forecast-ops/feeds/points/gefs-sites.json",
+        "wxman33.github.io/forecast-ops/feeds/points/rrfs-sites.json",
+        "wxman33.github.io/forecast-ops/feeds/points/rrfsens-sites.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/nbm-sites.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/hrrr-sites.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/hrrr-snowmaking-region.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/gfs-sites.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/gefs-sites.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/rrfs-sites.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/rrfsens-sites.json",
+        "wxman33.github.io/forecast-ops/feeds/rrfs-cvg.json",
+        "wxman33.github.io/forecast-ops/feeds/rrfs-cvg-manifest.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/rrfs-cvg.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/rrfs-cvg-manifest.json"
+      ],
       "used_by": [
         "Blend",
         "Winter",
@@ -264,6 +290,14 @@
         "wxman33.github.io",
         "raw.githubusercontent.com"
       ],
+      "paths": [
+        "wxman33.github.io/forecast-ops/feeds/points/ifs-sites.json",
+        "wxman33.github.io/forecast-ops/feeds/points/aifs-sites.json",
+        "wxman33.github.io/forecast-ops/feeds/points/ens-sites.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/ifs-sites.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/aifs-sites.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/ens-sites.json"
+      ],
       "used_by": [
         "Blend",
         "Winter",
@@ -285,7 +319,12 @@
       "id": "page-maps-r2",
       "scope": "our tiles, per source",
       "hosts": [
-        "maps R2 bucket"
+        "pub-d40aeef98e1146a78125908fd1f9c48f.r2.dev",
+        "wxman33.github.io"
+      ],
+      "paths": [
+        "pub-d40aeef98e1146a78125908fd1f9c48f.r2.dev/data/",
+        "wxman33.github.io/forecast-ops-maps/data/"
       ],
       "used_by": [
         "Maps"
@@ -381,6 +420,7 @@
     {
       "id": "page-locationiq",
       "scope": "in-page venue search in the browser only",
+      "split_by": "caller: the customer's browser calls the host directly",
       "hosts": [
         "us1.locationiq.com"
       ],
@@ -403,6 +443,7 @@
     {
       "id": "api-locationiq-passthrough",
       "scope": "serving LocationIQ results through our own API",
+      "split_by": "caller: our own server or API calls the host",
       "hosts": [
         "us1.locationiq.com"
       ],
@@ -455,6 +496,81 @@
       "commercial_path": "unknown",
       "conditions": [
         "calendar.events.readonly is a sensitive scope: a public launch needs Google OAuth app verification (Brad's, account-level); unverified apps show a warning and have a user cap."
+      ]
+    },
+    {
+      "id": "page-nasa-iss",
+      "scope": "Cincinnati ISS sighting table: NASA's city page, our collector, and our feed file",
+      "hosts": [
+        "iss-sts.hqmce.nasa.gov",
+        "raw.githubusercontent.com",
+        "wxman33.github.io"
+      ],
+      "paths": [
+        "iss-sts.hqmce.nasa.gov/sts-config/",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/iss-cincinnati.json",
+        "wxman33.github.io/forecast-ops/feeds/iss-cincinnati.json"
+      ],
+      "used_by": [
+        "Almanac (skywatch)",
+        "Refresh Cincinnati astronomy workflow"
+      ],
+      "terms": "not yet read (NASA Spot the Station city table, parsed from HTML by tools/refresh-astronomy.js)",
+      "verdict": {
+        "R": "HOLD",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "No row existed before r20 (ws12). HOLD until NASA's terms for the city table are read and quoted; next candidate."
+      ]
+    },
+    {
+      "id": "research-severe-feeds",
+      "scope": "experimental severe research feeds shown on severe.html (research only, not a forecast)",
+      "hosts": [
+        "raw.githubusercontent.com"
+      ],
+      "paths": [
+        "raw.githubusercontent.com/WxMan33/forecast-ops/claude/severe-conus-preview/",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/assets/severe-daily/"
+      ],
+      "used_by": [
+        "Severe (research view)"
+      ],
+      "terms": "our own research output; each input is governed by its own row, which the preflight checks",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "Not part of the commercial profile; a product use needs its own review."
+      ]
+    },
+    {
+      "id": "page-usno-aa",
+      "scope": "in-page sun and moon times in the browser only (not the API)",
+      "hosts": [
+        "aa.usno.navy.mil"
+      ],
+      "paths": [
+        "aa.usno.navy.mil/api/rstt/oneday"
+      ],
+      "used_by": [
+        "Almanac"
+      ],
+      "terms": "aa.usno.navy.mil/about/PrivacyNotice: 'All information on this site is considered public information and may be distributed or copied unless otherwise specified. Use of appropriate byline/photo/image credits is requested.'; aa.usno.navy.mil/faq/lawyers: 'There is no charge for these data services'; US Navy work (17 USC 105)",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "Credit: 'Sun and moon times: U.S. Naval Observatory'. No implied Navy endorsement; no Navy seals or logos.",
+        "Computed, 'provided without seal or certification': never presented as certified or observed.",
+        "No ID parameter (registering one means emailing USNO: outreach).",
+        "Customers' browsers call a .mil host: name USNO in the privacy policy's third-party list."
       ]
     }
   ],

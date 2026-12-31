@@ -347,9 +347,31 @@ class Software(unittest.TestCase):
         reg = REG
         P = {"CLEAR": "viable", "HOLD": "unknown"}
         for h in reg["product_hosts"]:
-            self.assertEqual(h["verdict"]["R"], "CLEAR", h["id"])
+            self.assertIn(h["verdict"]["R"], ("CLEAR", "HOLD"), h["id"])
+            if h["verdict"]["R"] == "HOLD":  # not even research-cleared: never product
+                self.assertEqual(h["verdict"]["P"], "HOLD", h["id"])
             self.assertEqual(P[h["verdict"]["P"]], h["commercial_path"], h["id"])
             self.assertTrue(h.get("scope"), h["id"])
+            for path in h.get("paths", []):
+                self.assertIn(path.split("/")[0], h["hosts"], h["id"])
+        # Hosts shared by entries with different verdicts must be told apart by path (no path in two entries),
+        # or say what else tells them apart (split_by).
+        by_host = {}
+        for h in reg["product_hosts"]:
+            for host in h["hosts"]:
+                by_host.setdefault(host, []).append(h)
+        for host, hs in by_host.items():
+            if len({json.dumps(x["verdict"], sort_keys=True) for x in hs}) > 1:
+                seen = set()
+                for x in hs:
+                    mine = [q for q in x.get("paths", []) if q.startswith(host + "/")]
+                    if x.get("split_by"):  # told apart by station id or caller, not path
+                        continue
+                    self.assertTrue(mine, "%s on %s needs paths or split_by" % (x["id"], host))
+                    for q in mine:  # no path may equal, contain or sit under another entry's path
+                        clash = [o for o in seen if q.startswith(o) or o.startswith(q)]
+                        self.assertFalse(clash, "%s: %s overlaps %s" % (x["id"], q, clash))
+                    seen |= set(mine)
         # A CLEAR product host must not open research downloads beyond the rows.
         for url in ("https://api.weather.gov/points/39.0446,-84.6723", "https://nasstatus.faa.gov/api/airport-status-information",
                     "https://tiles.openfreemap.org/planet"):
