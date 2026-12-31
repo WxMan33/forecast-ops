@@ -77,6 +77,7 @@ jobs:
       - run: node tests/commercial-guard.test.js && node tests/data-profile.test.js && node tests/ops-point.test.js && node tests/page-credits.test.js && node tests/ecmwf-credit.test.js && node tests/winter-commercial-daily.test.js && node tests/points-url.test.js
       - run: node tests/event-days.test.js && node tests/event-planner.test.js && node tests/event-slots.test.js
       - run: node tests/snow-odds.test.js && node tests/winter-timeline.test.js
+      - run: node tests/dash-ui.test.js # shared Severe/Winter dashboard pieces (heads-up#84 8241141249)
       - run: node tests/ci-coverage.test.js
       - run: node tests/broadcast-pop-files.test.js
       - run: node tests/impact-disclosure.test.js
