@@ -246,7 +246,14 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
         await p.focus('#viewMode'); await p.keyboard.press('Enter'); await p.clock.runFor(500);
         const b = await tl(); check(b.inMain && b.shown && /Meteorologist view/.test(b.labels), `ring files, 1280 px: in the briefing (opened by keyboard) the tools move to the top of the main column and stay visible (${JSON.stringify(b)})`);
         await p.focus('#viewMode'); await p.keyboard.press('Enter'); await p.clock.runFor(500);
-        const c = await tl(); check(c.inRun && c.n === 1, `ring files, 1280 px: back from the briefing, the tools return to the Run card (${JSON.stringify(c)})`); }
+        const c = await tl(); check(c.inRun && c.n === 1, `ring files, 1280 px: back from the briefing, the tools return to the Run card (${JSON.stringify(c)})`);
+        /* ws13's QA of train A: with "Location & forecast controls" folded on desktop (its summary is hidden above 900 px, so folded
+           only by a script or a resize; a toggle event either way) the tools are never hidden inside it (Decision briefing included) */
+        await p.evaluate(() => { document.getElementById('forecastControls').open = false; }); await p.clock.runFor(500);
+        const d = await tl(), vm = await p.isVisible('#viewMode');
+        check(!d.controlsOpen && d.afterControls && d.shown && vm && d.n === 1, `ring files, 1280 px: with the controls folded, the tools sit just under them and Decision briefing stays visible (${JSON.stringify(d)}; #viewMode visible ${vm})`);
+        await p.evaluate(() => { document.getElementById('forecastControls').open = true; }); await p.clock.runFor(500);
+        const e = await tl(); check(e.controlsOpen && e.inRun && e.shown && e.n === 1, `ring files, 1280 px: unfolded again, the tools return to the Run card (${JSON.stringify(e)})`); }
       await p.setViewportSize({ width: 390, height: 900 }); await p.clock.runFor(500);
       { const a = await tl(); check(a.afterControls && a.shown && !a.controlsOpen && a.n === 1, `ring files, 390 px phone: with the controls folded, the tools sit just under them and stay visible (${JSON.stringify(a)})`); }
       const ph = await p.evaluate(() => [...document.querySelectorAll('#daily tbody tr[data-k]')].map((r) => Math.round(r.getBoundingClientRect().height)));

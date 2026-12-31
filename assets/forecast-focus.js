@@ -16,8 +16,9 @@ function mount({O,C,initialBrief=false}){
     the main column in the briefing, where the side is hidden. Moved, never copied, so each control keeps its one id and tab stop */
  function placeTools(){const t=$('forecastTools');if(!t)return;
   if(brief){const m=document.querySelector('.main');if(t.parentNode!==m)m.insertBefore(t,$('briefingView'));}
-  else if(mobile.matches){const c=$('forecastControls');if(t.previousElementSibling!==c)c.after(t);}
+  else if(mobile.matches||!$('forecastControls').open){const c=$('forecastControls');if(t.previousElementSibling!==c)c.after(t);} /* folded controls on desktop too (ws13): never hidden inside them */
   else{const r=$('runCard');if(t.parentNode!==r)r.querySelector('.row').after(t);}}
+ $('forecastControls').addEventListener('toggle',placeTools);
  $('viewMode').onclick=()=>{brief=!brief;applyMode();if(state)render();};applyMode();
  function nowFormat(t){const d=new Date(t),z=state.data.tz;return d.toLocaleString('en-US',{timeZone:z,weekday:'short'})+' '+d.toLocaleString('en-US',{timeZone:z,hour:'numeric',minute:'2-digit',timeZoneName:'short'});} /* apart: older ICU adds a comma */
  function dayLabel(d){return O.fmtDay(d);}
