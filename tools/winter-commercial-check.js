@@ -43,6 +43,12 @@ const HRRRSNOW = JSON.parse(JSON.stringify(SAMPLE.hrrr));
 { HRRRSNOW.units.snowfall = 'cm'; HRRRSNOW.synthetic = 'HRRR snowfall added for tools/winter-commercial-check.js';
   HRRRSNOW.points.forEach((pt) => { const b = pt.members.deterministic; b.hourly.snowfall = HRRRSNOW.times.map((t) => { const h = Date.parse(t); return pt.id === 'cvg' && h >= Date.parse('2026-12-27T07:00Z') && h <= Date.parse('2026-12-27T10:00Z') ? 0.8 : 0; }); }); }
 const FILES = { nbm: SNOWY, hrrr: HRRRSNOW, gefs: GEFS, ens: ENS };
+/* SYNTHETIC (not a forecast): NBM snowfall only in 13-16Z Dec 27 (0.5 cm an hour), with 16-18Z missing, so the snow is
+   known inside a 6 h block (12-18Z, Sun 7 AM - 1 PM EST) that the block total can't cover (ws4/ws13) */
+const GAPSNOW = JSON.parse(JSON.stringify(SAMPLE.nbm)); GAPSNOW.synthetic = 'NBM snowfall 13-16Z Dec 27, 16-18Z missing (a gap inside the snow block)';
+{ const b = GAPSNOW.points.find((x) => x.id === 'cvg').members.deterministic;
+  GAPSNOW.times.forEach((t, i) => { const h = Date.parse(t); if (h > Date.parse('2026-12-27T13:00Z') && h <= Date.parse('2026-12-27T16:00Z')) b.hourly.snowfall[i] = 0.5;
+    if (h > Date.parse('2026-12-27T16:00Z') && h <= Date.parse('2026-12-27T18:00Z')) b.hourly.snowfall[i] = null; }); }
 /* SYNTHETIC (not a forecast): HRRRSNOW with its four type flags null at every hour, as a file with the flags missing. The
    collector writes ptype null for that and for dry alike (tools/noaa-points.py kind()), so only the flags tell them apart */
 const NOFLAGS = JSON.parse(JSON.stringify(HRRRSNOW)); NOFLAGS.synthetic += '; type flags null (missing)';
@@ -277,6 +283,12 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
         `gap: the NBM line stops at the block before the gap with a hollow marker (${g.data.slice(0, 5).join(', ')}), never drawn through it as 0; no running total past it, as the whole window is n/a`);
       check(g.legend === 'NOAA NBM snowfall (model guidance) · no value for Sun 7 AM – 1 PM EST, so no running total past Sun 7 AM EST ○', `gap: the legend names the missing block (${g.legend})`);
       check(!st.errors.length, 'gap: no page errors'); await ctx.close(); }
+    /* 1f. snow known inside a block with a gap: the lead's "snow from" uses the known hours and names the gap, never skipping
+       the block (and never reading dry) */
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: GAPSNOW, hrrr: SAMPLE.hrrr } }), v = await read(p);
+      check(/^wet/.test(v.leadKind) && /snow from Sun 8 AM EST \(NBM guidance; no value for Sun 11 AM – 1 PM EST\)/.test(v.lead) && !/No snow or ice amounts/.test(v.lead),
+        `gap in the snow block: the lead's "snow from" is the first known snow hour, and it names the gap (${v.leadKind}: ${v.lead.slice(0, 220)})`);
+      check(!st.errors.length, 'gap in the snow block: no page errors'); await ctx.close(); }
     /* 1b. NBM odds to f054 in the file: the lead quotes the highest single 6 h period for more than 0.1" and 1", with the
        period, never a sum, and says the odds stop at f054 (Tue 1 AM EST); no signal tier is made from them */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: ODDS54, hrrr: SAMPLE.hrrr } }), v = await read(p);
