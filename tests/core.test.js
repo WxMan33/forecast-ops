@@ -622,6 +622,16 @@ eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["met
     const holey = { ...data, models: { gfs: { kind: "point", h: { wind_gusts_10m: ms.map((t, k) => (k >= 3 && k <= 6 ? null : 20)), temperature_2m: ms.map(() => 5) } } } };
     const rh = C.blend.aggregate(holey, { gfs: 1 }, Array.from({ length: 10 }, (_, k) => k));
     eq([rh.gust, rh.gustEnds], [null, false], "row: a hole in hourly gusts: no peak, and no 'hourly data ends here' flag"); }
+  /* P12.1: hourly chances that END inside the day: the highest before the end, with where they end (popPart); a hole is not an
+     end, and a day with under 1 h covered (one hour-ending value) has none */
+  { const pp = (f) => ({ ms, times: ms.map((t) => new Date(t).toISOString().slice(0, 16)), models: { nbm: { kind: "point", h: { precipitation_probability: ms.map((t, k) => f(k)), temperature_2m: ms.map(() => 5) } } } });
+    const row = (d, a, b) => C.blend.aggregate(d, { nbm: 1 }, Array.from({ length: b - a + 1 }, (_, k) => a + k));
+    const ends = row(pp((k) => (k <= 7 ? (k === 5 ? 60 : 30) : null)), 0, 23);
+    eq([ends.pop, ends.popPart], [null, { v: 60, end: ms[7] }], "row: hourly chances end at hour 7: the highest before the end, and the end");
+    eq(row(pp((k) => (k <= 23 ? 30 : null)), 0, 23).popPart, null, "row: chances cover the whole day: the day's max, no popPart");
+    eq(row(pp((k) => (k >= 3 && k <= 6 ? null : 30)), 0, 23).popPart, null, "row: a hole in the hourly chances is not an end: no popPart");
+    eq(row(pp((k) => (k === 0 ? 30 : null)), 0, 23).popPart, null, "row: one hour-ending value (under 1 h inside the day): no popPart");
+    eq(row(pp((k) => (k <= 1 ? 30 : null)), 0, 23).popPart, { v: 30, end: ms[1] }, "row: two values (1 h inside the day): popPart"); }
   /* the blend: the number from sources with a total; a ranged source widens the bounds only (shares unchanged), no proration */
   const c = C.blend.combine([{ id: "a", r: { v: 10 } }, { id: "b", r: { v: null, ranged: true, range: [6, 18] } }], (id) => ({ a: 1, b: 3 }[id]));
   eq(c.v, 10, "blend number: the source with a total only");

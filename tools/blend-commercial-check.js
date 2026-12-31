@@ -46,7 +46,8 @@ function longNbm() { const f = at('nbm', 4), last = Date.parse(f.times[f.times.l
 /* NBM PoP (SYNTHETIC values, labelled): the 4 h old NBM sample with the collector's nbm_pop field added, 35 % in every
    1 h window to f048 and a 90 % 6 h window after it, which must never reach an hourly figure */
 function popNbm() { const f = at('nbm', 4), c = Date.parse(f.cycle); f.units = { ...f.units, nbm_pop: '%' };
-  f.points.forEach((p) => Object.values(p.members).forEach((b) => { b.hourly.nbm_pop = f.times.map((t) => (Date.parse(t) - c <= 48 * 3600e3 ? 35 : null));
+  /* 35% to f048, with one 55% at f040 (day 2, before NBM's hourly chances end), so day 2's partial cell must be the max of its covered hours */
+  f.points.forEach((p) => Object.values(p.members).forEach((b) => { b.hourly.nbm_pop = f.times.map((t) => (Date.parse(t) - c === 40 * 3600e3 ? 55 : Date.parse(t) - c <= 48 * 3600e3 ? 35 : null));
     b.intervals = { ...(b.intervals || {}), nbm_pop: [{ s: new Date(c + 48 * 3600e3).toISOString().slice(0, 16) + 'Z', e: new Date(c + 54 * 3600e3).toISOString().slice(0, 16) + 'Z', v: 90 }] }; }));
   f.synthetic = 'NBM PoP values are synthetic (tools/blend-commercial-check.js)'; return f; }
 /* a synthetic RRFS point feed at CVG (schema 1, as feeds/rrfs-cvg.json) */
@@ -107,6 +108,13 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       return a ? r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }) : r.fulfill({ status: 404, headers: CORS, body: '' }); }
     return r.fulfill({ status: 404, headers: CORS, body: '' });
   });
+  /* CI's Chromium 130 (an older ICU) writes a weekday and an hour asked for in one call as "Thu, 5 PM" (ws4, 8263437747); emulated
+     here on every browser, so a Blend text that joins them fails these checks wherever they run */
+  await ctx.addInitScript(() => { const old = (o) => o && o.weekday && o.hour && !o.month, comma = (s) => s.replace(/^(\w{3}),? /, '$1, ');
+    const F = Intl.DateTimeFormat;
+    Intl.DateTimeFormat = function (l, o) { const d = new F(l, o); if (old(o)) { const f = d.format; Object.defineProperty(d, 'format', { value: (x) => comma(f(x)) }); } return d; };
+    Intl.DateTimeFormat.prototype = F.prototype; Intl.DateTimeFormat.supportedLocalesOf = F.supportedLocalesOf;
+    const ls = Date.prototype.toLocaleString; Date.prototype.toLocaleString = function (l, o) { const s = ls.call(this, l, o); return old(o) ? comma(s) : s; }; });
   await ctx.addInitScript(() => { localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('beta_analytics_optout', '1'); });
   if (saved) await ctx.addInitScript((l) => { if (!sessionStorage.getItem('saved_set')) { localStorage.setItem('ops_cvg_default_v1', 'true'); localStorage.setItem('ops_loc', JSON.stringify(l)); sessionStorage.setItem('saved_set', '1'); } }, saved);
   const p = await ctx.newPage(); p.on('pageerror', (e) => st.errors.push(e.message));
@@ -140,7 +148,7 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
   { const P = require('../assets/ops-point.js'), f = popNbm(), ms = f.times.map((t) => Date.parse(t)).filter((m, i, a) => i === 0 || m - a[i - 1] === 3600e3);
     const B = { ms, models: {} }, got = PS.assemble(B, { files: PS.SOURCES.map((s) => (s.file === 'nbm' ? f : null)), RF: null, where: RRFS_AT, params: {}, P, now: NOW });
     const pp = ((B.models.ncep_nbm_conus || { h: {} }).h.precipitation_probability || []).filter((v) => v != null);
-    check(pp.length > 0 && pp.every((v) => v === 35), `module: NBM PoP fills NBM's hourly precipitation probability, never the 6 h window (${[...new Set(pp)].join(',') || 'none'})`);
+    check(pp.length > 0 && pp.every((v) => v === 35 || v === 55) && !pp.includes(90), `module: NBM PoP fills NBM's hourly precipitation probability, never the 6 h window (${[...new Set(pp)].join(',') || 'none'})`);
     check(got.used.some((u) => u.id === 'ncep_nbm_conus' && u.pop === 'NBM PoP') && /max hourly PoP is NBM PoP/.test(PS.summary(got, true)), `module: the source line names NBM PoP (${PS.summary(got, true).slice(-90)})`);
     const B2 = { ms, models: {} }, g2 = PS.assemble(B2, { files: PS.SOURCES.map((s) => (s.file === 'nbm' ? at('nbm', 4) : null)), RF: null, where: RRFS_AT, params: {}, P, now: NOW });
     check(!g2.used.some((u) => u.pop) && !/NBM PoP/.test(PS.summary(g2, true)), 'module: a file without nbm_pop credits no NBM PoP'); }
@@ -209,6 +217,19 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       const col = await p.evaluate(() => { const th = [...document.querySelectorAll('#daily thead th')], i = th.findIndex((h) => /Max hourly/.test(h.textContent));
         return { head: i < 0 ? '' : th[i].textContent.replace(/\s+/g, ' ').trim(), cells: [...document.querySelectorAll('#daily tbody tr')].map((r) => (r.children[i] || {}).textContent || '') }; });
       check(/NBM PoP/.test(col.head) && col.cells[0] === '35%' && !col.cells.includes('90%'), `NBM PoP: the column says NBM PoP and day 1 shows 35% (${col.head}: ${col.cells.join(' / ')})`);
+      /* P12.1: day 2 runs past NBM's last hourly chance (f048, read from the file): the highest over its covered hours (a hand count
+         from the file), marked "to <hour>", titled with where the chances end; never the 6 h window's 90%. Failed on a2c96922 ("—"). */
+      { const NB = popNbm(), c0 = Date.parse(NB.cycle), hrs = NB.times.map((x, i) => [Date.parse(x), NB.points[0].members.deterministic.hourly.nbm_pop[i]]).filter(([, v]) => v != null);
+        const end = Math.max(...hrs.map(([m]) => m)), d2s = Date.parse('2026-11-13T05:00Z'), want = Math.max(...hrs.filter(([m]) => m >= d2s && m <= end).map(([, v]) => v));
+        const at = (o) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', ...o }).format(new Date(end)), endTxt = `${at({ weekday: 'short' })} ${at({ hour: 'numeric' })}`.replace(/\s+/g, ' ');
+        const d2 = await p.evaluate(() => { const th = [...document.querySelectorAll('#daily thead th')], i = th.findIndex((h) => /Max hourly/.test(h.textContent)), tr = document.querySelector('#daily tbody tr[data-k="2026-11-13"]');
+          const s = tr && tr.children[i] && tr.children[i].querySelector('[data-pop-partial]'), dt = [...document.querySelectorAll('#daily tr.detrow[data-for="2026-11-13"] dt')].find((x) => /Max hourly/.test(x.textContent));
+          return { text: tr ? tr.children[i].textContent.replace(/\s+/g, ' ').trim() : '', title: s ? s.title.replace(/\s+/g, ' ') : '', txt: dt && dt.nextElementSibling ? dt.nextElementSibling.textContent.replace(/\s+/g, ' ') : '',
+            d3: (document.querySelector('#daily tbody tr[data-k="2026-11-14"]') || { children: [] }).children[i]?.textContent.trim() }; });
+        const hr = endTxt.replace(/^\w+,? /, '');
+        check(want === 55 && end - c0 === 48 * 3600e3 && d2.text === `${want}% to ${hr}` && d2.title === `NBM hourly chances end ${endTxt} EST; the highest over the hours before that`,
+          `NBM PoP: day 2, where the hourly chances end, shows the highest over its covered hours (${want}%) marked "to ${hr}", titled with the end (${d2.text} | ${d2.title})`);
+        check(d2.txt.includes(`${want}% (to ${hr}: NBM hourly chances end ${endTxt} EST`) && d2.d3 === '—', `NBM PoP: the day's text copy carries the same note; the next day (no hourly chance) stays — (${d2.txt} | ${d2.d3})`); }
       check(/max hourly PoP is NBM PoP/.test(t.msg) && st.meteo === 0, `NBM PoP: the source line names it; still no Open-Meteo (${t.msg.slice(-80)})`);
       { const lab = await p.evaluate(() => ({ tab: [...document.querySelectorAll('#tabs .tab')].map((b) => b.textContent.trim()).find((x) => /precip chance/i.test(x)) || '',
           tile: [...document.querySelectorAll('#tiles .tile')].map((e) => e.innerText.replace(/\s+/g, ' ')).find((x) => /24 h precip/i.test(x)) || '' }));

@@ -472,6 +472,18 @@
       return {
         /* which sources the PoP came from (ids with a share), so pages can say an NWS period chance is one (ws13's gate) */
         popSrc: pop.v == null ? null : pop.parts.filter((p) => p.share > 0).map((p) => p.id),
+        /* P12: no source's hourly chance covers the whole day because the hourly chances END inside it (NBM PoP stops at the
+           file's last 1 h window, f048): the highest over the hours before that, with where they end (popPart {v, end: ms}).
+           Never across a hole (values after the cut: no popPart), and not for a day with under 1 h covered (each value is an
+           hour-ending chance, so at least two). A lower bound for the day; pages say so. */
+        popPart: (() => { if (pop.v != null || idx.length < 3) return null;
+          const hv = "precipitation_probability", live = ids.filter((id) => blend.w(ws, rules, id, hv) > 0 && data.models[id] && data.models[id].h && data.models[id].h[hv]);
+          for (let k = idx.length - 2; k >= 1; k--) {
+            const c = one(hv, "max", idx.slice(0, k + 1), null); if (c.v == null) continue;
+            const after = live.some((id) => idx.slice(k + 1).some((i) => data.models[id].h[hv][i] != null));
+            return after ? null : { v: c.v, end: data.ms[idx[k]] };
+          }
+          return null; })(),
         hi: hi.v, lo: lo.v, qpf: qpf.v, sn: sn.v, pop: pop.v, gust: gust.v, feel: feel.v, dew: dew.v, wind: wind.v, windDir: windDir.deg, windCalm: windDir.calm, windVariable: windDir.variable,
         hiR: [hi.p10, hi.p90], loR: [lo.p10, lo.p90], qpfR: [qpf.p10, qpf.p90], snR: [sn.p10, sn.p90],
         ensR, modelsOnly, modelsOnlyWhy,
