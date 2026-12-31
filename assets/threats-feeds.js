@@ -931,6 +931,12 @@
   const RADAR_SVC = "https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity/MapServer";
   const RADAR_TIME_URL = RADAR_SVC + "/2/query?where=" + encodeURIComponent("name LIKE 'CONUS%'") + "&outFields=name,idp_validtime&returnGeometry=false&f=json";
   const RADAR_TILE_URL = RADAR_SVC + "/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&f=image";
+  /* a weekday and a time ("Thu 5 PM", "Thu 5:30 PM") in a time zone, formatted apart: one call with both gives "Thu, 5 PM"
+     in an older ICU (Chromium 130) */
+  function wkTime(ms, tz, minutes) {
+    const d = new Date(ms), o = { timeZone: tz };
+    return d.toLocaleString("en-US", { ...o, weekday: "short" }) + " " + d.toLocaleString("en-US", { ...o, hour: "numeric", ...(minutes ? { minute: "2-digit" } : {}) });
+  }
   function parseRadarTime(j) {
     const f = j && Array.isArray(j.features) ? j.features.map((x) => x.attributes || {}).filter((a) => /^CONUS/.test(a.name || "") && a.idp_validtime) : null;
     if (!f) throw Error("unrecognized radar answer"); if (!f.length) throw Error("no CONUS radar image listed");
@@ -964,7 +970,7 @@
     return { updated: new Date(P.updateTime).toISOString(), rows, covered, qpf: qpfIn, peakGust: peak("gust"), peakHeat: peak("heat"), peakFeels: peak("feels"), peakPop: peak("pop"), lowFeels: rows.reduce((b, r) => (r.feels != null && (!b || r.feels < b.feels) ? r : b), null) };
   }
 
-  return { GAUGES_URL, GAUGE_CATS, GAUGE_WORD, parseGauges, GAUGE_DETAIL_URL, parseGaugeDetail, GAUGE_SERIES_URL, parseGaugeSeries, DAY48_URL, parseDay48, REPORTS_URL, parseStormReports, RADAR_TIME_URL, RADAR_TILE_URL, parseRadarTime, parseGrid, EVENTS, ALERTS_URL, OUTLOOK_URL, MD_LIST_URL, MD_URL, MD_SERVICE_URL, parseVTEC, normalizeAlert, createAlertStore, resolveZones,
+  return { wkTime, GAUGES_URL, GAUGE_CATS, GAUGE_WORD, parseGauges, GAUGE_DETAIL_URL, parseGaugeDetail, GAUGE_SERIES_URL, parseGaugeSeries, DAY48_URL, parseDay48, REPORTS_URL, parseStormReports, RADAR_TIME_URL, RADAR_TILE_URL, parseRadarTime, parseGrid, EVENTS, ALERTS_URL, OUTLOOK_URL, MD_LIST_URL, MD_URL, MD_SERVICE_URL, parseVTEC, normalizeAlert, createAlertStore, resolveZones,
     parseOutlook, createOutlookStore, parseMDList, parseMD, parseLatLon, parseMDService, mdFromService, parseUGC, wouToAlert, labelPoint, mergeGeometries, dissolve, zoneShape,
     HAZARD, WINTER_EVENTS, FIRE_EVENTS, TROPICAL_EVENTS, COASTAL_EVENTS, EVENT_NAME, tcvToAlerts, pointZones, NAQFC_ENABLED, AWC_URL, FLT_ORDER, fltCat, parseMETAR, parseTAF, NHC_URL, NHC_WSP_AT, parseNHC, parseNHCWsp, TCWW, FIRE_CATS, DRYT_CATS, FIRE38_CATS, FIRE_NAME, FIRE_MEANING, SPC_FIRE_URL, parseFireOutlook, createFireStore,
     NIFC_INC_URL, NIFC_PER_URL, INCIDENT_TYPE, parseNIFC, zTime,

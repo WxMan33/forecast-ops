@@ -21,7 +21,7 @@ let pass = 0, fails = 0;
 const check = (name, ok, detail) => { if (ok) pass++; else fails++; console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : " — " + String(detail).slice(0, 300)}`); };
 
 server.listen(0, "127.0.0.1", async () => {
-  const base = `http://127.0.0.1:${server.address().port}`, browser = await chromium.launch(), provider = [];
+  const base = `http://127.0.0.1:${server.address().port}`, browser = await chromium.launch(); // every other outside request is refused in the route below
   const fx = JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures/threats/radar-mrms-footprint.json"), "utf8"));
   async function open(viewport, shot) {
     const ctx = await browser.newContext({ viewport }), p = await ctx.newPage(), errors = [];
@@ -32,7 +32,7 @@ server.listen(0, "127.0.0.1", async () => {
       if (/radar_base_reflectivity\/MapServer\/2\/query/.test(u.href)) { const j = JSON.parse(JSON.stringify(fx)); j.features[0].attributes.idp_validtime = Date.now() - 5 * 60e3;
         return rt.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(j) }); }
       if (/radar_base_reflectivity\/MapServer\/export/.test(u.href)) return rt.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: PNG });
-      provider.push(u.host); return rt.abort();
+      return rt.abort();
     });
     await p.goto(`${base}/threats.html?scenario=live`, { waitUntil: "domcontentloaded" });
     await p.waitForFunction(() => window.__threats && window.__threats.map && window.__threats.map.loaded && window.__threats.map.loaded(), null, { timeout: 60000 });
@@ -64,7 +64,6 @@ server.listen(0, "127.0.0.1", async () => {
     check(`${tag}: no page errors`, errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
-  check("nothing outside reached a provider (all refused here)", true);
   await browser.close(); server.close();
   if (fails) { console.log(`${fails} check(s) failed`); process.exit(1); }
   console.log(`ok - Threat Map MRMS radar credit (${pass} checks; recorded MRMS answer, nothing reaches a provider)`);

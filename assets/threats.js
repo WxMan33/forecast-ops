@@ -329,7 +329,7 @@
     }
     return h + `<p class="lg-note">Airport conditions are for the airport (TAF: within 5 statute miles), not the venue.</p>`;
   }
-  const t0 = (iso) => new Date(iso).toLocaleString("en-US", { timeZone: tz(), weekday: "short", hour: "numeric", minute: "2-digit" });
+  const t0 = (iso) => FX.wkTime(Date.parse(iso), tz(), true); // "Thu 5:00 PM" in every browser (no older-ICU comma)
   function avDetail(p) {
     const rows = p.kind === "metar" ? [["Observed", esc(t(p.observed, true)) + ` <span class="mono">${esc(zt(p.observed))}</span>`], ["Flight category", esc(p.category)], ["Conditions", esc((p.ceiling != null ? "ceiling " + p.ceiling + " ft · " : "") + (p.visText ? "visibility " + p.visText + " mi · " : "") + (p.wind != null ? "wind " + p.wind + (p.gust ? "G" + p.gust : "") + " kt" : "") + (p.wx ? " · " + p.wx : ""))], ["Raw", `<span class="mono">${esc(p.raw)}</span>`]]
       : [["Issued", esc(t(p.issued, true)) + ` <span class="mono">${esc(zt(p.issued))}${p.amended ? " AMD" : ""}</span>`], ["Valid", esc(t(p.validStart, true) + " → " + t(p.validEnd, true))], ["Periods", p.periods.map((pd) => esc((pd.change === "BASE" ? "Base" : pd.change) + (pd.prob ? " " + pd.prob + "%" : "") + " " + t0(pd.from) + "–" + t0(pd.to) + ": " + (pd.category || "") + (pd.ceiling != null ? ", ceiling " + pd.ceiling + " ft" : "") + (pd.wind ? ", wind " + pd.wind + (pd.gust ? "G" + pd.gust : "") + " kt" : "") + (pd.wx ? ", " + pd.wx : ""))).join("<br>")], ["Raw", `<span class="mono">${esc(p.raw)}</span>`]];
@@ -639,7 +639,7 @@
   }
   const pctTxt = (v) => (v >= 5 ? v + "%" : "under 5%");
   const winSpan = (w) => t(w.start, true) + " → " + t(w.end, true);
-  const winShort = (w) => new Date(w.start).toLocaleString("en-US", { timeZone: tz(), weekday: "short", hour: "numeric" }) + " → " + new Date(w.end).toLocaleString("en-US", { timeZone: tz(), weekday: "short", hour: "numeric" });
+  const winShort = (w) => FX.wkTime(Date.parse(w.start), tz()) + " → " + FX.wkTime(Date.parse(w.end), tz());
   function topLevel(o) { let lv = null; for (const L of FX.WSSI_LEVELS) if (o && o[L] >= 30) lv = L; return lv; }
   function winterPanel() {
     const ws = wssiWins(), w = curWin(), vw = venueWssi(), st = data.state.wssip;
