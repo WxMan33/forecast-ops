@@ -47,8 +47,9 @@ function nws(u) {
   return { properties: { updateTime: upd, validTimes: `${new Date(t0).toISOString()}/P7D` } };
 }
 
-async function open(browser, base, query, file, viewport = { width: 1366, height: 900 }, shot = null) {
+async function open(browser, base, query, file, viewport = { width: 1366, height: 900 }, shot = null, init = null) {
   const ctx = await browser.newContext({ viewport, serviceWorkers: 'block' }), p = await ctx.newPage(), om = [], errors = [];
+  if (init) await ctx.addInitScript(init);
   p.on('pageerror', (e) => errors.push(String(e)));
   await ctx.route('**/*', (rt) => {
     const u = new URL(rt.request().url());
@@ -88,7 +89,15 @@ server.listen(0, '127.0.0.1', async () => {
     /* a fresh run at CVG */
     const ok = await open(browser, base, CVG, nbmFile(), undefined, 'severe-dash-desktop.png');
     check(ok.freshShown && ok.chips.length === 1 && ok.chips[0].state === 'fresh' && /^NBM \d\dZ$/.test(ok.chips[0].text), 'fresh run: one NBM chip with its cycle', JSON.stringify(ok.chips));
-    check(ok.row && ok.row.state === 'ok' && /^Next 24 h up to 55% · HIGH Thu \d{1,2} (AM|PM)$/.test(ok.row.text), 'summary: the next-24-h peak and its tier word (55% → HIGH, the page tier word) and its hour, the card\'s own value', ok.row && ok.row.text);
+    /* the peak (hour 10 of a run 2 h old) starts 7 h after this hour: its weekday and hour at CVG, on whatever day this runs
+       (the weekday was once written in as "Thu", which held only on Thursdays) */
+    const peakAt = Math.floor(Date.now() / H) * H + 7 * H, ny = (o) => new Date(peakAt).toLocaleString('en-US', { timeZone: 'America/New_York', ...o });
+    const wantRow = `Next 24 h up to 55% · HIGH ${ny({ weekday: 'short' })} ${ny({ hour: 'numeric' })}`;
+    check(ok.row && ok.row.state === 'ok' && ok.row.text === wantRow, `summary: the next-24-h peak and its tier word (55% → HIGH, the page tier word) and its hour, the card's own value ("${wantRow}")`, ok.row && ok.row.text);
+    /* CI's older Chromium (ICU) writes a weekday with an hour as "Thu, 5 PM" (PR 323): emulated here, the row still reads "Thu 5 PM" */
+    { const oldIcu = `(() => { const f = Date.prototype.toLocaleString; Date.prototype.toLocaleString = function (l, o) { const s = f.call(this, l, o); return o && o.weekday && o.hour && !o.month ? s.replace(/^(\\w{3}) /, '$1, ') : s; }; })();`;
+      const old = await open(browser, base, CVG, nbmFile(), undefined, null, oldIcu);
+      check(old.row && old.row.text === wantRow, `summary under an older ICU (weekday and hour joined with a comma): still "${wantRow}"`, old.row && old.row.text); }
     check(/not a warning/.test(ok.line) && /not zero/.test(ok.line) && /Storm timing/.test(ok.line) && !/\d+%/.test(ok.line), 'the NBM card line keeps its note and link, without repeating the summary row\'s number (ws4)', ok.line.slice(0, 160));
     check(ok.stripShown && ok.cells.length === 12 && ok.ticks.length === 12, '72 h strip: 12 six-hour columns', `${ok.cells.length} cells, ${ok.ticks.length} ticks`);
     check(!!ok.cells[0] && /now/.test(ok.cells[0].cls), 'the first column holds now');

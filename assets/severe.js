@@ -72,7 +72,7 @@
     $("dashFresh").innerHTML = D.freshnessChips([{ name: "NBM", label: cyc, state: NB.state === "ok" ? "fresh" : NB.state === "stale" ? "stale" : "missing", title: NB.why || N.LABEL }]);
     const word = (v) => { const t = N.tierOf(v); return t && O.TIER[t] ? O.TIER[t].word : ""; };
     $("nbmSevereRows").innerHTML = D.summaryRow(p
-      ? { what: "Next 24 h", value: `up to ${Math.round(p.v)}% · ${word(p.v)}`, when: at(p.s, { weekday: "short", hour: "numeric" }) + (p.window ? ` (${N.spanNote(p)})` : "") }
+      ? { what: "Next 24 h", value: `up to ${Math.round(p.v)}% · ${word(p.v)}`, when: `${at(p.s, { weekday: "short" })} ${at(p.s, { hour: "numeric" })}` /* "Thu 5 PM" in every browser: older ICU joins the two with a comma */ + (p.window ? ` (${N.spanNote(p)})` : "") }
       : { what: "Next 24 h", state: NB.state === "ok" ? "out" : "missing", stateText: NB.state === "not-covered" ? "not covered here" : "not available" });
     const rows = NB.state === "ok" ? NB.rows : [], lastE = rows.length ? rows[rows.length - 1].e : -Infinity;
     const cells = [], labels = [], cols = [];
