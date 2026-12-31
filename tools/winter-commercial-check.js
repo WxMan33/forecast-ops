@@ -125,6 +125,9 @@ const GRID = { properties: { updateTime: iso(NOW - H), validTimes: `${iso(D0)}/P
     { validTime: `${iso(D0 + 6 * H)}/PT6H`, value: [{ weather: 'snow', coverage: 'likely', intensity: 'moderate' }] },
     { validTime: `${iso(D0 + 12 * H)}/PT3H`, value: [{ weather: 'freezing_rain', coverage: 'chance', intensity: 'light' }] }] } } };
 let grid = GRID;
+/* EARLY: GRID with its snow in the 00-06Z Dec 27 interval (Sat 7 PM - Sun 1 AM EST), which began before the window opens
+   (Sat 10 PM EST): the onset is marked as already under way, never clipped to the window's start (ws3's note, P10) */
+const EARLY = JSON.parse(JSON.stringify(GRID)); EARLY.properties.snowfallAmount.values.forEach((x, k) => (x.value = k === 0 ? 25.4 : 0));
 /* NIGHT: GRID with its snow and ice moved overnight. Snow 03-06Z Dec 28 (PT3H, Sun 10 PM - Mon 1 AM EST) crosses midnight;
    ice 05-08Z Dec 28 (PT3H) starts at 12 AM EST. Both are windows, never "from" a time (Brad, via ws0) */
 const NIGHT = JSON.parse(JSON.stringify(GRID));
@@ -348,6 +351,11 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(/^wet/.test(v.leadKind) && /snow from Sun 2 PM EST \(NBM guidance\)/.test(v.lead),
         `snow late in its block: "snow from" is the first hour with any amount (the trace at Sun 2 PM EST), not the block start or the first hour over 0.05" (${v.lead.slice(0, 240)})`);
       check(!st.errors.length, 'snow late in its block: no page errors'); await ctx.close(); }
+    /* a window that began before now: named in full and marked "already under way", never clipped (P10) */
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { nwsGrid: EARLY, files: { nbm: SAMPLE.nbm, hrrr: SAMPLE.hrrr } }), v = await read(p);
+      check(/snow forecast Sat 7 PM – Sun 1 AM EST \(NWS; already under way\)/.test(v.lead), `under way: a window that began before now is named in full and marked "already under way" (${(v.lead.match(/: [^.]*/) || [''])[0]})`);
+      check(/ice forecast Sun 7 AM – 1 PM EST \(NWS\)/.test(v.lead), `under way: a window still ahead carries no mark (${(v.lead.match(/ice[^;.]*/) || [''])[0]})`);
+      check(!st.errors.length, 'under way: no page errors'); await ctx.close(); }
     /* block and window onsets (NWS intervals over 1 h, NBM 6 h windows) read as windows, also across midnight */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { nwsGrid: NIGHT, files: { nbm: NBM6, hrrr: SAMPLE.hrrr } }), v = await read(p);
       check(/snow forecast Sun 10 PM – Mon 1 AM EST \(NWS\)/.test(v.lead), `overnight: the NWS snow window crossing midnight reads "Sun 10 PM – Mon 1 AM" (${(v.lead.match(/: [^.]*/) || [''])[0]})`);
