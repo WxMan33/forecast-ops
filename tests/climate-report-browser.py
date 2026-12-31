@@ -124,7 +124,8 @@ with sync_playwright() as p:
  page.reload();page.locator('.climo-table').wait_for()
  assert page.locator('[data-climo-row="maxt"] [data-label="Observed"] .climo-missing').inner_text()=='—'
  assert 'unavailable' in page.locator('#climCard').inner_text()
- page.locator('.iss-pass').first.wait_for()
+ # Nov 3's only pass is over at this clock, so it sits in Skywatch's closed "Past opportunities" list (attached, not visible)
+ page.locator('#skyCard .iss-history .iss-pass').first.wait_for(state='attached')
  assert 'unavailable' not in page.locator('#skyCard').inner_text(),'fresh same-origin fallback survives a remote-source outage'
  context.unroute('**/*')
  context.route('**/*',lambda r:r.continue_() if r.request.url.startswith('http://127.0.0.1:') and '/feeds/iss-cincinnati.json' not in r.request.url else r.fulfill(status=503,content_type='application/json',body='{"error":"synthetic outage"}'))

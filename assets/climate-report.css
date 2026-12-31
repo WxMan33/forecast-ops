@@ -142,6 +142,17 @@
 
 .sky-next-pass {position:relative;padding-right:30px}
 .sky-next-arrow {position:absolute;right:12px;top:50%;transform:translateY(-50%)}
+/* Skywatch, compact (Brad, #84 8241167715): the two columns sit at the top with their own heights and no full-height rule
+   between them; the next ISS pass leads with its details; passes already over fold into a closed list */
+.sky-columns {align-items:start;column-gap:24px}
+.sky-columns>.sky-group+.sky-group {padding-left:0;border-left:0}
+.sky-columns .iss-pass {padding:10px 12px}
+.sky-columns .iss-pass-head b {font-size:17px}
+.sky-columns .iss-details {grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:6px 10px;margin:8px 0;font-size:12.5px}
+.sky-next-meta {display:block;font-size:12px;color:var(--muted)}
+.iss-history {margin:4px 0 8px}
+.iss-history>summary {cursor:pointer;font-size:12px;font-weight:600;color:var(--muted);padding:4px 0}
+.iss-history[open]>summary {margin-bottom:6px}
 
 /* One shared astronomy panel: internal dividers replace uneven card outlines. */
 .astronomy-panel>.astronomy-top {align-items:stretch;gap:20px}
