@@ -59,6 +59,9 @@ class Data(unittest.TestCase):
                 self.assertEqual(run(job("P", data=[u]))["decision"], "ALLOW", u)
         for u in (g % ("dd.weather.gc.ca", "003", "Snow-Depth_Sfc", "003"),              # field not ruled
                   "https://dd.weather.gc.ca/20261231/WXO-DD/model_gdps/15km/12/003/",       # directory listing
+                  g % ("dd.weather.gc.ca", "087", "AirTemp_AGL-2m", "084"),                # step folder vs file
+                  "https://dd.weather.gc.ca/20261231/WXO-DD/model_gdps/15km/00/087/20261231T12Z_MSC_GDPS_AirTemp_AGL-2m_LatLon0.15_PT087H.grib2",  # run
+                  "https://dd.weather.gc.ca/20261230/WXO-DD/model_gdps/15km/12/087/20261231T12Z_MSC_GDPS_AirTemp_AGL-2m_LatLon0.15_PT087H.grib2",  # date
                   "https://dd.weather.gc.ca/20261231/WXO-DD/model_rdps/10km/12/003/x.grib2",  # other model
                   "https://dd3.weather.gc.ca/20261231/WXO-DD/model_gdps/15km/12/087/20261231T12Z_MSC_GDPS_AirTemp_AGL-2m_LatLon0.15_PT087H.grib2"):
             self.assertEqual(refused(job(data=[u]))["decision"], "REFUSE", u)
@@ -129,6 +132,13 @@ class Data(unittest.TestCase):
             self.assertEqual(run(job(data=[u], isd_history=hist))["decision"], "ALLOW")
             gh = "s3://noaa-global-hourly-pds/2024/72421093814.csv"
             self.assertEqual(run(job(data=[gh], isd_history=hist))["decision"], "ALLOW")
+            nc = "https://www.ncei.noaa.gov/data/global-hourly/access/2026/%s.csv"
+            self.assertEqual(run(job(data=[nc % "72421093814"], isd_history=hist))["decision"], "ALLOW")
+            self.assertEqual(refused(job(data=[nc % "03772099999"], isd_history=hist))["items"][0]["verdict"], "HOLD")
+            for u2 in ("https://www.ncei.noaa.gov/data/global-hourly/access/2026/",           # listing: no station
+                       "https://www.ncei.noaa.gov/data/global-hourly/archive/csv/2026.tar.gz",  # bulk archive
+                       "https://www.ncei.noaa.gov/data/global-hourly/access/2026/72421093814.csv?x=1"):
+                self.assertEqual(refused(job(data=[u2], isd_history=hist))["decision"], "REFUSE", u2)
             uk = "s3://noaa-isd-pds/data/2024/037720-99999-2024.gz"
             self.assertEqual(refused(job(data=[uk], isd_history=hist))["items"][0]["verdict"], "HOLD")
             unknown = "s3://noaa-isd-pds/data/2024/999999-11111-2024.gz"

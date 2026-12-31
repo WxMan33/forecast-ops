@@ -1,7 +1,7 @@
 {
   "schema": "licence-register/1",
-  "revision": "r21",
-  "updated": "2026-12-31T22:30Z",
+  "revision": "r22",
+  "updated": "2026-12-31T23:00Z",
   "human_register": "https://github.com/WxMan33/heads-up/issues/84#issuecomment-8257418735",
   "owner": "ws11 (with ws2 for data and ws9)",
   "rules": [
@@ -790,11 +790,11 @@
     {
       "id": "isd-us",
       "kind": "data",
-      "name": "NCEI ISD / Global Hourly, NODD buckets, US stations",
+      "name": "NCEI ISD / Global Hourly, NODD buckets and NCEI's own access directory, US stations",
       "sources": [
         {"s3": "noaa-isd-pds", "prefix": "data/", "station_regex": "/([0-9A-Z]{6}-[0-9]{5})-[0-9]{4}", "station_isd_country": "US"},
         {"s3": "noaa-isd-pds", "prefix": "csv/", "station_regex": "/([0-9A-Z]{6}[0-9]{5})\\.csv", "station_isd_country": "US"},
-        {"s3": "noaa-global-hourly-pds", "station_regex": "^[0-9]{4}/([0-9A-Z]{6}[0-9]{5})\\.csv", "station_isd_country": "US"}
+        {"s3": "noaa-global-hourly-pds", "station_regex": "^[0-9]{4}/([0-9A-Z]{6}[0-9]{5})\\.csv", "station_isd_country": "US"}, {"https": "www.ncei.noaa.gov", "prefix": "/data/global-hourly/access/", "station_regex": "^/data/global-hourly/access/[0-9]{4}/([0-9A-Z]{6}[0-9]{5})\\.csv$", "station_isd_country": "US"}
       ],
       "verdict": {"R": "CLEAR", "P": "CLEAR"},
       "commercial_path": "viable",
@@ -817,7 +817,7 @@
       "sources": [
         {"s3": "noaa-isd-pds", "prefix": "data/", "station_regex": "/([0-9A-Z]{6}-[0-9]{5})-[0-9]{4}", "station_isd_country_not": "US"},
         {"s3": "noaa-isd-pds", "prefix": "csv/", "station_regex": "/([0-9A-Z]{6}[0-9]{5})\\.csv", "station_isd_country_not": "US"},
-        {"s3": "noaa-global-hourly-pds", "station_regex": "^[0-9]{4}/([0-9A-Z]{6}[0-9]{5})\\.csv", "station_isd_country_not": "US"}
+        {"s3": "noaa-global-hourly-pds", "station_regex": "^[0-9]{4}/([0-9A-Z]{6}[0-9]{5})\\.csv", "station_isd_country_not": "US"}, {"https": "www.ncei.noaa.gov", "prefix": "/data/global-hourly/access/", "station_regex": "^/data/global-hourly/access/[0-9]{4}/([0-9A-Z]{6}[0-9]{5})\\.csv$", "station_isd_country_not": "US"}
       ],
       "verdict": {"R": "HOLD", "P": "HOLD"},
       "commercial_path": "unknown",
@@ -913,17 +913,17 @@
         {
           "https": "dd.weather.gc.ca",
           "prefix": "/",
-          "field_regex": "^/[0-9]{8}/WXO-DD/model_gdps/15km/(?:00|12)/[0-9]{3}/[0-9]{8}T(?:00|12)Z_MSC_GDPS_([A-Za-z0-9-]+_[A-Za-z0-9-]+)_LatLon0\\.15_PT[0-9]{3}H\\.grib2$"
+          "field_regex": "^/(?P<date>[0-9]{8})/WXO-DD/model_gdps/15km/(?P<run>00|12)/(?P<step>[0-9]{3})/(?P=date)T(?P=run)Z_MSC_GDPS_(?P<field>[A-Za-z0-9-]+_[A-Za-z0-9-]+)_LatLon0\\.15_PT(?P=step)H\\.grib2$"
         },
         {
           "https": "dd1.weather.gc.ca",
           "prefix": "/",
-          "field_regex": "^/[0-9]{8}/WXO-DD/model_gdps/15km/(?:00|12)/[0-9]{3}/[0-9]{8}T(?:00|12)Z_MSC_GDPS_([A-Za-z0-9-]+_[A-Za-z0-9-]+)_LatLon0\\.15_PT[0-9]{3}H\\.grib2$"
+          "field_regex": "^/(?P<date>[0-9]{8})/WXO-DD/model_gdps/15km/(?P<run>00|12)/(?P<step>[0-9]{3})/(?P=date)T(?P=run)Z_MSC_GDPS_(?P<field>[A-Za-z0-9-]+_[A-Za-z0-9-]+)_LatLon0\\.15_PT(?P=step)H\\.grib2$"
         },
         {
           "https": "dd2.weather.gc.ca",
           "prefix": "/",
-          "field_regex": "^/[0-9]{8}/WXO-DD/model_gdps/15km/(?:00|12)/[0-9]{3}/[0-9]{8}T(?:00|12)Z_MSC_GDPS_([A-Za-z0-9-]+_[A-Za-z0-9-]+)_LatLon0\\.15_PT[0-9]{3}H\\.grib2$"
+          "field_regex": "^/(?P<date>[0-9]{8})/WXO-DD/model_gdps/15km/(?P<run>00|12)/(?P<step>[0-9]{3})/(?P=date)T(?P=run)Z_MSC_GDPS_(?P<field>[A-Za-z0-9-]+_[A-Za-z0-9-]+)_LatLon0\\.15_PT(?P=step)H\\.grib2$"
         }
       ],
       "fields": [

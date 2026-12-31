@@ -372,7 +372,7 @@ def evaluate_data_item(loc, reg, ctx):
             if not m:
                 unresolved.append("cannot determine the field from the location under %s" % row["id"])
                 continue
-            field = m.group(1)
+            field = m.group("field") if "field" in m.re.groupindex else m.group(1)
             if not any(fnmatch.fnmatchcase(field, g) for g in row["fields"]):
                 continue
             hits.append(row)
