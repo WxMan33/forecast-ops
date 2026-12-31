@@ -1,6 +1,6 @@
 # Weather Threats map: how it behaves now (combined preview, 2026-11-24)
 
-Preview: `https://claude-threats-em-combined.forecast-ops-beta.pages.dev/threats` (branch `claude/threats-em-combined`).
+Preview: the `claude/threats-em-combined` branch preview (retired; it predates the commercial guard).
 Shared beta, production and navigation are unchanged. Sources are listed in `SOURCES.md`; the NWS forwarder in `NWS-FUNCTION.md`.
 
 ## Next 7 days: the dashboard (the first view on a fresh visit)

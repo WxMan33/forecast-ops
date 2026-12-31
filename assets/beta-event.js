@@ -412,7 +412,7 @@
       /* the next model update, on its own line under the callouts: it comes from this browser's model metadata */
       { const m = $("modelNext"); if (m) { m.hidden = !mu; m.textContent = mu ? `Next model update: ${String(mu.name).replace(/ \(.*\)$/, "")}, ${fmt.time(mu.at, tz)}` : ""; } }
       setTimeout(refreshCheck, 0);
-      $("keys").innerHTML = callouts({ A, PS, live, peak, lightAll, op, R, tz, now, gapText: G.incompleteRain, gapAll: G.incomplete, PR: plannerRows(PL) });
+      $("keys").innerHTML = callouts({ A, PS, live, peak, lightAll, op, R, tz, now, gapText: G.incompleteRain, gapAll: G.incomplete, PR: plannerRows(PL), un: b.unassessed });
     }
     $("coverage").querySelectorAll("[data-remind]").forEach((a) => a.addEventListener("click", () => U.track("reminder_exported", { via: a.dataset.remind })));
     earlyOutlook(res, R, around);
@@ -432,7 +432,7 @@
       const gap = G.missingHours.some((ms) => ms + H > p.startMs && ms < p.endMs); // a part with hours that have no guidance is not "no concern"
       if (!past && !P.covered && gap) return `<div class="bx-phase pending" data-phase="${esc(p.key)}"><div>${partHead(p, i, tz)}<div class="ps">${st("monitor", "Guidance incomplete")} <span class="bx-note">no forecast data for these hours (missing, not zero)</span></div></div></div>`;
       if (!past && !P.covered) return `<div class="bx-phase pending"><div>${partHead(p, i, tz)}<div class="ps">${st(null, "Pending")} <span class="bx-note">in range around ${esc(around(Math.max(now, p.startMs - R.lead)))}</span></div></div></div>`;
-      const lvl = p.level, status = past ? st(null, "Done") : lvl ? st(S.LEVEL_TIER[lvl], `${S.HAZARDS[p.top].label}: ${S.LEVEL_WORD[lvl].toLowerCase()}`) : gap ? st("monitor", "Guidance incomplete") : st(null, "No concern found");
+      const lvl = p.level, status = past ? st(null, "Done") : lvl ? st(S.LEVEL_TIER[lvl], `${S.HAZARDS[p.top].label}: ${S.LEVEL_WORD[lvl].toLowerCase()}`) : gap ? st("monitor", "Guidance incomplete") : b.unassessed && b.unassessed.phases.includes(p.label) ? st(null, "Rain not assessed") : st(null, "No concern found");
       const temp = P.temp ? (Math.round(P.temp.lo) === Math.round(P.temp.hi) ? `${Math.round(P.temp.hi)}°` : `${Math.round(P.temp.lo)}–${Math.round(P.temp.hi)}°`) : "No data";
       const L = P.lightning, lw = lightAll.off ? "Not available" : L.state === "limited" ? `${L.word} · limited guidance` : L.word;
       const lim = !past && PL && PL.sum && PL.sum.chips[p.label], chip = lim ? `<div class="ev-limchip" data-limchip>Your limits: ${esc(lim.join(", "))}</div>` : "";
@@ -507,7 +507,7 @@
      another hazard ranks higher), then the next check. Values come from the briefing engine and the attention model. ---- */
   /* where a rain chance came from: an NWS period chance (6 or 12 h, repeated per hour) is named so, not "hourly" */
   const popSrcNote = (pk) => { const s = pk && C.blend.popSource ? C.blend.popSource(pk.src) : null; return s ? ` <span class="bx-note" data-pop-src="${s.key}">${esc(s.text)}</span>` : ""; };
-  function callouts({ A, PS, live, peak, lightAll, op = null, R, tz, now, gapText = "", gapAll = "", PR = plannerRows(null) }) {
+  function callouts({ A, PS, live, peak, lightAll, op = null, R, tz, now, gapText = "", gapAll = "", PR = plannerRows(null), un = null }) {
     /* the lead above already gives the primary concern's hours; its callout keeps only where in the schedule it falls */
     const item = (k) => A.items.find((x) => x.key === k), when = (it) => { const f = BUI.focusOf(it, A.phases), lead = A.items[0] === it && f.text;
       return [f.text, f.from != null && !lead ? fmt.span(f.from, f.to, tz) : ""].filter(Boolean).join(" · "); };
@@ -523,7 +523,7 @@
     /* the rain number is the highest single-hour chance of rain (HourlyModel.phaseSummaries peakPop), so it says so */
     const rainDd = rain ? `<dd${tierCls(rain)}>Up to ${esc(U.pct(peak ? peak.v : (rain.peak && rain.peak.v)))} in the likeliest hour${popSrcNote(peak)}${sub(rain)}</dd>`
       : peak && gapText ? `<dd class="ev-c" data-incomplete>Up to ${esc(U.pct(peak.v))} in hours with guidance${popSrcNote(peak)}<span class="bx-note">${esc(gapText)}.</span></dd>`
-      : peak ? `<dd class="ev-c">${(() => { const s = C.blend.popSource ? C.blend.popSource(peak.src) : null; return s && s.key === "nws" ? `<span data-pop-src="nws">${esc(s.text)}</span>` : s ? `Peak hourly (<span data-pop-src="mixed">${esc(s.text)}</span>)` : "Peak hourly"; })()} ${esc(U.pct(peak.v))}<span class="bx-note">${esc(fmt.day(peak.at, tz))}, ${esc(BUI.hourWindow(peak.at, tz))} · no rain concern for the plan</span></dd>`
+      : peak ? `<dd class="ev-c">${(() => { const s = C.blend.popSource ? C.blend.popSource(peak.src) : null; return s && s.key === "nws" ? `<span data-pop-src="nws">${esc(s.text)}</span>` : s ? `Peak hourly (<span data-pop-src="mixed">${esc(s.text)}</span>)` : "Peak hourly"; })()} ${esc(U.pct(peak.v))}<span class="bx-note">${esc(fmt.day(peak.at, tz))}, ${esc(BUI.hourWindow(peak.at, tz))} · ${un ? `<span data-unassessed>${esc(un.short)}</span>` : "no rain concern for the plan"}</span></dd>`
       : `<dd class="ev-c">${live.length ? "Unavailable" : "Not in range yet"}<span class="bx-note">${live.length ? "No hourly rain chance came back for these hours (not zero). Try <span aria-hidden='true'>↻</span> later." : ""}</span></dd>`;
     const lnote = gapAll && lightAll.limited && lightAll.base === "Low" ? "Low is not zero; some hours have no data." : lightAll.note; // shorter when the lead already names the missing hours
     /* NBM thunder tiers on the commercial profile are placeholders until reviewed: said on the row itself */
@@ -760,7 +760,7 @@
     /* the dashboard under the callouts: the same view, the same selected hour */
     if (dashController) dashController.destroy();
     $("evDash").hidden = false;
-    dashController = window.EventHourlyCharts.dashboard($("evDash"), { view: V, tz: ev.tz, gustLimit: ev.gust || 25, sample: !!(lastRes && lastRes.sample), selected: sel0, gapText: lastLead && lastLead.L.gaps.incomplete, schedule: C.event.hasSlots(ev) ? window.EventHourlyCharts.glanceSchedule(C.event.windows(ev)) : null,
+    dashController = window.EventHourlyCharts.dashboard($("evDash"), { view: V, tz: ev.tz, gustLimit: ev.gust || 25, sample: !!(lastRes && lastRes.sample), selected: sel0, gapText: lastLead && lastLead.L.gaps.incomplete, unassessed: (lastLead && lastLead.o.b && lastLead.o.b.unassessed && lastLead.o.b.unassessed.text) || "", schedule: C.event.hasSlots(ev) ? window.EventHourlyCharts.glanceSchedule(C.event.windows(ev)) : null,
       onSelect: (ms) => { if (bus) bus.set(ms, "dashboard"); }, onOpenHourly: () => jumpHourly() });
     lastHourly = { V, nwsTypes, sun }; ["shareImage"].forEach((id) => { $(id).disabled = false; $(id).title = "Save a 1920 × 1080 image of these hours for a TV display"; }); $("evChartsSec").hidden = false;
     /* a display link opens straight to the hourly table (…#hourly) or to the four charts on the page (…#charts) */

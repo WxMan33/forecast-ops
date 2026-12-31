@@ -31,6 +31,12 @@
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   color-scheme: dark;
+  /* Lightning potential, the shared four-step scale (heads-up #84 8231588445): Low white/light gray, Marginal yellow,
+     Elevated orange, High red. Forecast potential, never detected lightning or a warning: always shown with its tier word.
+     Each theme has its own steps, checked for colour-vision separation and label contrast. --lt-edge outlines the pale
+     Low step; --lt-none is the no-data marker (dashed, unfilled), never a tier colour. */
+  --lt-low: #9aa4af; --lt-marginal: #f0c93a; --lt-elevated: #f2822c; --lt-high: #e72336;
+  --lt-ink: #17202a; --lt-ink-high: #ffffff; --lt-edge: transparent; --lt-none: #8b95a1;
 }
 
 :root[data-theme="light"] {
@@ -49,6 +55,8 @@
   --snow: #93C5FD;
   --snow-stick: #1D4ED8;
   color-scheme: light;
+  --lt-low: #cdd2d8; --lt-marginal: #f2cc3d; --lt-elevated: #ef8a1f; --lt-high: #d42a2a;
+  --lt-ink: #17202a; --lt-ink-high: #ffffff; --lt-edge: #6b7682; --lt-none: #6b7682;
 }
 /* Text set in the three tier hues uses these inks: the bright hue on dark surfaces, a darker shade on light ones so it reads at 4.5:1 or better.
    Swatches, bars, dots and borders keep the bright hue. */
@@ -345,7 +353,7 @@ details.fold-inline > summary { cursor: pointer; font-size: 11px; font-weight: 7
 
 /* print / save as PDF: a clean briefing sheet */
 @media print {
-  :root, :root[data-theme] { --bg: #fff; --panel: #fff; --raised: #f4f6f8; --line: #ccd3db; --text: #111; --muted: #444; --faint: #666; --accent: #0369A1; --band: rgba(3,105,161,.12); }
+  :root, :root[data-theme] { --bg: #fff; --panel: #fff; --raised: #f4f6f8; --line: #ccd3db; --text: #111; --muted: #444; --faint: #666; --accent: #0369A1; --band: rgba(3,105,161,.12); --lt-low: #cdd2d8; --lt-marginal: #f2cc3d; --lt-elevated: #ef8a1f; --lt-high: #d42a2a; --lt-ink: #17202a; --lt-ink-high: #fff; --lt-edge: #6b7682; --lt-none: #6b7682; }
   body { background: #fff; color: #111; }
   .navbar, .side, .side-extra, .noprint, .tabs, .alert-detail, details.fold { display: none !important; }
   .workspace { display: block; padding: 0; }
@@ -922,6 +930,13 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
 .wr-nums span { font-size: 12px; color: var(--muted); }
 .wr-line { margin: 8px 0 0; font-size: 13.5px; line-height: 1.5; }
 .wr-note { margin: 8px 0 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
+/* Winter, commercial profile: the lead card and the NBM snow-odds table */
+.wc-lead { margin: 0 0 6px; font-size: 15px; line-height: 1.4; }
+.wc-lead-amts { margin: 4px 0 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; }
+table.wc-odds td, table.wc-odds th { text-align: right; white-space: nowrap; }
+table.wc-odds td:first-child, table.wc-odds th:first-child { text-align: left; }
+table.wc-odds td.msg { white-space: normal; text-align: right; }
+@media (max-width: 560px) { table.wc-odds { width: 100%; font-size: 13px; } table.wc-odds td, table.wc-odds th { padding-left: 4px; padding-right: 4px; } table.wc-odds td:first-child, table.wc-odds th { white-space: normal; } table.wc-odds td.msg { font-size: 12px; } }
 .wr-surf { display: grid; gap: 8px; }
 .wr-surf > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 600; }
 .wr-drivers, .wr-call { margin: 10px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.5; color: var(--text); }

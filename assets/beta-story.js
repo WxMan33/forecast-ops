@@ -234,7 +234,14 @@
         timing: t, certainty: certainty(t) };
     });
     const coverage = rows.some((p) => p.cov.status === "beyond") ? "beyond" : rows.some((p) => p.cov.status === "partial") ? "partial" : rows.every((p) => p.cov.status === "past") ? "past" : "full";
-    return { ev, phases: rows, all, hours, concerns, top: concerns[0] || null, coverage, thresholds: thr, spans, custom };
+    /* rain not assessed (the false all-clear, heads-up#84 8235591977): a part whose rain level is 0 only because the
+       ensemble chance is open (a 3- or 6-hour window straddles the part and has rain in it), or missing while the
+       amount is a window that straddles the part (qpfRanged). A missing chance with a real amount is assessed by the amount,
+       and hours with no guidance at all keep the existing "guidance is incomplete" wording (EventLead.gaps), as before. Such a part is never called "no concern". Levels and thresholds are unchanged. */
+    const rainOpen = live.filter((p) => p.levels.rain === 0 && !fin(p.r.chanceV) && (p.r.chanceOpen || (!fin(p.r.qpf) && p.r.qpfRanged)));
+    const unassessed = !rainOpen.length ? null : { key: "rain", phases: rainOpen.map((p) => p.label), open: rainOpen.some((p) => p.r.chanceOpen), short: "rain not assessed (forecasts give 3- to 6-hour rain totals here)",
+      text: `Rain not assessed for ${rainOpen.length === live.length ? "this window" : rainOpen.map((p) => (["Setup", "Gates", "Event", "Teardown"].includes(p.label) ? `the ${p.label.toLowerCase()}` : p.label)).join(" and ")} (${"forecasts give 3- to 6-hour rain totals here"}).` };
+    return { ev, phases: rows, all, hours, concerns, top: concerns[0] || null, coverage, thresholds: thr, spans, custom, unassessed };
   }
   /* What could change the plan: plain consequences of the spread in guidance, never invented events */
   function planChanges(brief, fmt) {
@@ -407,7 +414,7 @@
   const VERB = ["", "Watch for", "Plan for", "Expect"];
   function decision(brief) {
     const top = brief.top;
-    if (!top) return { tier: "normal", text: "No weather concern for this event right now." };
+    if (!top) return brief.unassessed ? { tier: "normal", text: brief.unassessed.text, unassessed: true } : { tier: "normal", text: "No weather concern for this event right now." };
     const evp = brief.phases.find((p) => p.key === "event"), phs = top.phases;
     let where;
     if (evp && phs.includes(evp.label) && top.from != null) {

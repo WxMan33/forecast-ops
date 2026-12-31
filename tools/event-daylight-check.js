@@ -101,7 +101,17 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
       /* each part daylight affects carries its own tag on its card in "By part of the event" (after its times), readable without hovering */
       const tg = await p.evaluate(() => [...document.querySelectorAll('#phases .ev-dl-tag')].map((e) => { const r = e.getBoundingClientRect(), nm = e.closest('.nm'), tm = nm.querySelector('.tm');
         return { part: nm.firstChild.textContent.trim(), text: e.textContent, afterTime: !!tm && !!(tm.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING), shown: r.width > 0 && r.right <= innerWidth + 1 }; }));
-      check(tg.map((t) => `${t.part}: ${t.text}`).join('; ') === 'Setup: Starts before sunrise; Gates: Starts before sunrise' && tg.every((t) => t.shown && t.afterTime), `race (phone): Setup and Gates (6:30 AM) are tagged as starting before sunrise after their times, the event and teardown are not: "${tg.map((t) => `${t.part}: ${t.text}`).join('; ')}"`);
+      check(tg.map((t) => `${t.part}: ${t.text}`).join('; ') === 'Setup: Before sunrise; Gates: Sunrise 7:33 AM; Event: Daylight; Teardown: Daylight' && tg.every((t) => t.shown && t.afterTime), `race (phone): each part's tag after its times (Brad 8231473365): Setup 'Before sunrise', Gates the sunrise inside it by its time only, the event and teardown 'Daylight': "${tg.map((t) => `${t.part}: ${t.text}`).join('; ')}"`);
+      /* Brad 8231473365: on a narrow phone (320 px) and in print, each tag stays on one line, says only "Daylight", "After
+         dark", "Before sunrise" or its own sunrise/sunset time, and carries no date (the daylight row has the dates) */
+      for (const media of ['screen', 'print']) {
+        await p.setViewportSize({ width: 320, height: 800 }); await p.emulateMedia({ media }); await p.waitForTimeout(300);
+        const nt = await p.evaluate(() => [...document.querySelectorAll('#phases .ev-dl-tag')].map((e) => { const r = e.getBoundingClientRect(), lh = parseFloat(getComputedStyle(e).lineHeight) || 16;
+          return { text: e.textContent.trim(), oneLine: r.height <= lh * 1.5, fits: r.right <= document.documentElement.clientWidth + 1 }; }));
+        const okText = (t) => /^(Daylight|After dark|Before sunrise|(?:Sun(?:set|rise) \d{1,2}:\d\d [AP]M)(?: · Sun(?:set|rise) \d{1,2}:\d\d [AP]M)*)$/.test(t) && !/(Mon|Tue|Wed|Thu|Fri|Sat|Sun),|Nov|Dec|Jan|\(|then dark/.test(t);
+        check(nt.length === 4 && nt.every((t) => t.oneLine && t.fits && okText(t.text)), `race (320 px, ${media}): each part's tag on one line, inside the page, no date or repeated sunset (${nt.map((t) => `${t.text}${t.oneLine ? '' : ' [wraps]'}${t.fits ? '' : ' [overflows]'}`).join('; ')})`);
+      }
+      await p.emulateMedia({ media: 'screen' }); await p.setViewportSize(PHONE.viewport); await p.waitForTimeout(300);
       await p.evaluate(() => { const el = document.getElementById('hourlyDaylight'); window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 150); }); await p.waitForTimeout(300);
       await p.screenshot({ path: path.join(out, 'daylight-race-hourly-phone.png') });
       for (const theme of ['light', 'dark']) {
@@ -136,7 +146,7 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
       const c6 = s.cols[at('18', '00')], set = s.marks.find((m) => m.kind === 'set');
       check(xs.days[0].date === '2026-12-13' && DL.hm(Cc, xs.days[0].rise, NY) === '7:49 AM' && DL.hm(Cc, xs.days[0].set, NY) === '5:16 PM' && s.site === (dev === 'phone' ? 'Venue time: EST' : 'Venue time: Eastern Standard Time (EST)') && /7:49 AM/.test(s.row) && /5:16 PM/.test(s.row),
         `${dev} Sunday: the site overview keeps "${s.site}" (the sunrise is outside the hourly view) and the daylight row by the parts of the event has both`);
-      check(s.note === '' && JSON.stringify(s.tags) === JSON.stringify(['Teardown: Sunset 5:16 PM, then dark']), `${dev} Sunday: teardown carries the sunset with its exact time ("${s.note}"; ${s.tags.join('; ')})`);
+      check(s.note === '' && JSON.stringify(s.tags) === JSON.stringify(['Setup: Daylight', 'Market: Daylight', 'Teardown: Sunset 5:16 PM']), `${dev} Sunday: teardown carries the sunset by its exact time, no date or 'then dark'; the parts before it 'Daylight' ("${s.note}"; ${s.tags.join('; ')})`);
       check(s.marks.length === 1 && set && set.at === at('17', '16') && c6 && Math.abs(set.x - ((c6[0] + c6[1]) / 2 - (44 / 60) * (c6[1] - c6[0]))) < 0.6 && [set].every((m) => m.lines === 0 && m.onScale && m.clear && m.inside && m.below) && /Sunset 5:16 PM/.test(set.label),
         `${dev} Sunday: no line through the chart; "${set && set.text}" sits 16 minutes past the 5 PM label (the slot columns are labelled by the hour they end, so 44 minutes before the 6 PM label), clear of the hour labels, labelled "${set && set.label}"; no sunrise mark`);
       check(s.line === '', `${dev} Sunday: no extra sun line over the charts ("${s.line}"); each chart marks it`);
@@ -164,7 +174,7 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
           table: [...document.querySelectorAll('#evGrid th[data-ms]')].filter((th) => th.querySelector('.hg-mark')).map((th) => ({ ms: +th.dataset.ms, hour: th.querySelector('.hg-hb').textContent.trim(), text: th.querySelector('.hg-mark').textContent })) }; });
       const c5 = s.cols[at('17', '00')], pop = s.marks.filter((m) => m.card === 'pop');
       check(s.axis[s.axis.length - 1] === at('17', '00') && !s.axis.includes(at('18', '00')), `${dev} Sunday (fixed parts): the hourly columns end with 5 PM (the hour 5–6 PM); no 6 PM column`);
-      check(!/Sunrise/.test(s.site) && /7:49 AM/.test(s.row) && /5:16 PM/.test(s.row) && s.note === '' && JSON.stringify(s.tags) === JSON.stringify(['Teardown: Sunset 5:16 PM, then dark']),
+      check(!/Sunrise/.test(s.site) && /7:49 AM/.test(s.row) && /5:16 PM/.test(s.row) && s.note === '' && JSON.stringify(s.tags) === JSON.stringify(['Setup: Daylight', 'Event: Daylight', 'Teardown: Sunset 5:16 PM']),
         `${dev} Sunday (fixed parts): site "${s.site}", schedule note "${s.note}", ${s.tags.join('; ')}`);
       check(s.marks.length === s.cards && s.marks.every((m) => m.kind === 'set' && m.at === at('17', '16') && /☀↓ Sunset 5:16 PM/.test(m.label) && /5:16/.test(m.text)) && s.marks.every((m) => m.lines === 0 && m.onScale && m.clear && m.inside && m.below) && pop.length === 1 && c5 && Math.abs(pop[0].x - ((c5[0] + c5[1]) / 2 + (16 / 60) * (c5[1] - c5[0]))) < 0.6,
         `${dev} Sunday (fixed parts): every chart (${s.marks.length} of ${s.cards}) shows "${pop[0] && pop[0].text}" 16 minutes past the 5 PM label, the last column, clear of the hour labels and inside the chart; no line, no sunrise mark`);

@@ -44,6 +44,8 @@
      opts.partial: only part of the event is covered (the caller's fallback already says "so far") */
   function headline(b, fallback, opts = {}) {
     const t = b.top;
+    /* rain not assessed (S.eventBrief): never "no concern" */
+    if (!t && b.unassessed) return opts.incomplete ? `${opts.incomplete}. ${b.unassessed.text}` : b.unassessed.text;
     if (t && t.key === 'rain' && t.level === 2 && t.from == null)
       return `Have a rain plan for ${t.phases.length ? t.phases.map(x=>PS(x)).join(' and ') : 'the event'}.`;
     if (!t && !opts.partial && opts.incomplete) return `${opts.incomplete}.`;
@@ -316,7 +318,9 @@
     });
     if (!A.items.some((x) => x.key === 'lightning')) out.push({ key: 'lightning', text: lightAll.off ? 'Lightning guidance: not available. Follow NWS forecasts and your lightning policy.' : lightAll.state === 'missing' ? 'Lightning guidance is unavailable for these hours; follow NWS forecasts and your lightning policy.'
       : `Lightning potential is ${lightAll.base ? lightAll.base.toLowerCase() : 'low'}${lightAll.limited ? ', with some hours missing guidance' : ''}. This is a forecast, not detected lightning; low is not zero.` });
-    if (!A.items.length) out.unshift({ key: 'none', text: incomplete ? `${incomplete}; no weather concern in the hours that have guidance.` : 'No weather concern for the event in the current forecast.' });
+    /* rain not assessed alongside another concern: its own line, so it is never silently dropped (no level change) */
+    if (A.items.length && b && b.unassessed) out.push({ key: 'unassessed', text: b.unassessed.text });
+    if (!A.items.length) out.unshift({ key: 'none', text: b && b.unassessed ? (incomplete ? `${incomplete}. ${b.unassessed.text}` : b.unassessed.text) : incomplete ? `${incomplete}; no weather concern in the hours that have guidance.` : 'No weather concern for the event in the current forecast.' });
     return out;
   }
   /* page 2's "When to watch": up to three plain sentences a reader with no weather background can act on, each naming
@@ -353,7 +357,8 @@
         out.push({ key: 'lightning', label: 'Lightning', text: `${w} chance ${c ? when(c) : only(it)}. This is a forecast, not detected lightning.` });
       } else out.push({ key: it.key, label: it.label, text: `${{ cold: 'Feels like freezing or colder', heat: '90°F or hotter' }[it.key] || (it.level >= 3 ? 'Expected' : it.level === 2 ? 'Likely' : 'Possible')} ${c ? when(c) : only(it)}.` });
     });
-    if (!out.some((l) => l.key !== 'official')) out.push({ key: 'none', label: '', text: incomplete ? `${incomplete}; no weather concern in the hours that have guidance.` : 'No weather concern for the event in the current forecast.' });
+    if (out.some((l) => l.key !== 'official') && b && b.unassessed) out.push({ key: 'unassessed', label: 'Rain', text: b.unassessed.text });
+    if (!out.some((l) => l.key !== 'official')) out.push({ key: 'none', label: '', text: b && b.unassessed ? (incomplete ? `${incomplete}. ${b.unassessed.text}` : b.unassessed.text) : incomplete ? `${incomplete}; no weather concern in the hours that have guidance.` : 'No weather concern for the event in the current forecast.' });
     if (lightAll && lightAll.state === 'missing' && !A.items.some((x) => x.key === 'lightning')) out.push({ key: 'nolightning', label: '', text: lightAll.off ? 'Lightning guidance: not available.' : 'Lightning forecast unavailable for these hours.' });
     return out;
   }

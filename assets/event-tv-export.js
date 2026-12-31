@@ -14,14 +14,15 @@
   "use strict";
   const W = 1920, HGT = 1080, fin = Number.isFinite, MAX_HOURS = 24;
   /* two palettes; the layout and every value are the same in both. Dark: a solid background for TVs, brighter lines,
-     stronger type tints, and lightning blocks that brighten with the level. */
+     stronger type tints. Lightning blocks use the shared --lt-* steps (assets/ops.css; heads-up #84 8231588445), each with
+     its tier word; the pale light-theme Low block is outlined. */
   const PALETTES = {
     light: { name: "light", bg: "#ffffff", text: "#0f172a", muted: "#475569", rule: "#d7dde5", ruleSoft: "#eef1f5", panel: "#f8fafc", border: "#cbd5e1",
-      pop: "#0b4f78", temp: "#d4553b", wind: "#127a6c", limit: "#334155", red: "#c62828", sel: "#0b6bcb", dotRing: "#ffffff", lowThroughout: "#3b2a7a",
-      band: { rain: "#3aa757", mix: "#e25ca4", snow: "#3b82f6" }, bandAlpha: 0.18, tier: ["", "#d9d1f0", "#b3a3e3", "#7a5cc8", "#4a2f9e"], tierText: ["", "#1e1b4b", "#1e1b4b", "#ffffff", "#ffffff"], gap: "#e2e8f0" },
+      pop: "#0b4f78", temp: "#d4553b", wind: "#127a6c", limit: "#334155", red: "#c62828", sel: "#0b6bcb", dotRing: "#ffffff", lowThroughout: "#0f172a",
+      band: { rain: "#3aa757", mix: "#e25ca4", snow: "#3b82f6" }, bandAlpha: 0.18, tier: ["", "#cdd2d8", "#f2cc3d", "#ef8a1f", "#d42a2a"], tierText: ["", "#17202a", "#17202a", "#17202a", "#ffffff"], tierEdge: "#6b7682", edged: [1, 2, 3], gap: "#e2e8f0" },
     dark: { name: "dark", bg: "#0a0f1a", text: "#f1f5f9", muted: "#aab6c8", rule: "#2b3850", ruleSoft: "#1d2840", panel: "#111a2b", border: "#2e3c56",
-      pop: "#8fd6ff", temp: "#ff8f75", wind: "#45d6c2", limit: "#d5dde8", red: "#ff6b6b", sel: "#7cc4ff", dotRing: "#111a2b", lowThroughout: "#c9bbff",
-      band: { rain: "#4cc76c", mix: "#f06fb5", snow: "#5b9dff" }, bandAlpha: 0.3, tier: ["", "#433b74", "#5f4fb0", "#9a88e6", "#d2c7ff"], tierText: ["", "#ffffff", "#ffffff", "#1e1b4b", "#1e1b4b"], gap: "#27334a" },
+      pop: "#8fd6ff", temp: "#ff8f75", wind: "#45d6c2", limit: "#d5dde8", red: "#ff6b6b", sel: "#7cc4ff", dotRing: "#111a2b", lowThroughout: "#f1f5f9",
+      band: { rain: "#4cc76c", mix: "#f06fb5", snow: "#5b9dff" }, bandAlpha: 0.3, tier: ["", "#9aa4af", "#f0c93a", "#f2822c", "#e72336"], tierText: ["", "#17202a", "#17202a", "#17202a", "#ffffff"], tierEdge: null, edged: [], gap: "#27334a" },
   };
   let C = PALETTES.light;
   const FONT = (w, px) => `${w} ${px}px Archivo, "Segoe UI", system-ui, sans-serif`;
@@ -145,9 +146,11 @@
       const missing = (i) => !V.hrs[i] || V.hrs[i].state !== "ok";
       /* missing hours: a shaded bar each, and one "No data" per run of consecutive missing hours, centred on the run when
          the run is wide enough for it (never one label per bar, which runs together when bars are narrow) */
-      const gapRuns = (miss) => { miss.forEach((m, j) => { if (!m) return; g.fillStyle = C.gap; g.fillRect(L + j * bw + 2, T, bw - 4, B - T); });
+      /* dashed: the lightning panel's no-data marker, an unfilled dashed box, so it never reads as the pale Low block */
+      const gapRuns = (miss, dashed = false) => { miss.forEach((m, j) => { if (!m) return; if (!dashed) { g.fillStyle = C.gap; g.fillRect(L + j * bw + 2, T, bw - 4, B - T); } });
         const f = FONT(700, 20), need = widthOf("No data", f) + 12;
         for (let j = 0; j < miss.length; j++) { if (!miss[j]) continue; let k = j; while (k + 1 < miss.length && miss[k + 1]) k++;
+          if (dashed) { g.save(); g.setLineDash([8, 6]); g.strokeStyle = C.muted; g.lineWidth = 2; g.strokeRect(L + j * bw + 3, T + 1, (k - j + 1) * bw - 6, B - T - 2); g.restore(); } /* one box per run, so the label never sits on a line */
           if ((k - j + 1) * bw - 4 >= need) text("No data", (X(j) + X(k)) / 2, (T + B) / 2 + 8, { font: f, color: C.muted, align: "center" }); j = k; } };
       const gaps = (val) => gapRuns(ids.map((i) => val(i) == null));
       const grid = (lo, hi, ticks, fmt) => ticks.forEach((v) => { const yy = B - ((v - lo) / (hi - lo)) * (B - T); g.strokeStyle = C.rule; g.lineWidth = 1.5; line(L, yy, R, yy); text(fmt(v), L - 12, yy + 8, { font: FONT(600, 22), color: C.muted, align: "right" }); });
@@ -158,7 +161,8 @@
       const keyItems = (items) => { let kx = x + 24; items.forEach(([kind, color, label]) => { const ky = y + 84;
         if (kind === "line" || kind === "dash" || kind === "dot") { g.strokeStyle = color; g.lineWidth = kind === "dot" ? 3 : 5; g.setLineDash(kind === "dash" ? [12, 8] : kind === "dot" ? [3, 6] : []); line(kx, ky - 8, kx + 40, ky - 8); g.setLineDash([]); kx += 50; }
         else if (kind === "box") { g.globalAlpha = 0.35; g.fillStyle = color; g.fillRect(kx, ky - 22, 26, 26); g.globalAlpha = 1; kx += 34; }
-        else if (kind === "solid") { g.fillStyle = color; g.fillRect(kx, ky - 22, 26, 26); kx += 34; }
+        else if (kind === "solid") { g.fillStyle = color; g.fillRect(kx, ky - 22, 26, 26); if (C.tierEdge && C.edged.some((v) => color === C.tier[v])) { g.strokeStyle = C.tierEdge; g.lineWidth = 1.5; g.strokeRect(kx, ky - 22, 26, 26); } kx += 34; }
+        else if (kind === "gapdash") { g.save(); g.setLineDash([5, 4]); g.strokeStyle = C.muted; g.lineWidth = 2; g.strokeRect(kx + 1, ky - 21, 24, 24); g.restore(); kx += 34; }
         else if (kind === "gap") { g.fillStyle = C.gap; g.fillRect(kx, ky - 22, 26, 26); kx += 34; }
         else if (kind === "between") { g.globalAlpha = 0.5; g.fillStyle = C.muted; g.fillRect(kx, ky - 22, 26, 26); g.globalAlpha = 1; kx += 34; }
         g.font = FONT(600, 22); text(label, kx, ky, { font: FONT(600, 22), color: C.muted }); kx += g.measureText(label).width + 26; }); };
@@ -229,12 +233,12 @@
           text("Low is not zero · every event hour covered", x + w / 2, (T + B) / 2 + 60, { font: FONT(600, 26), color: C.muted, align: "center" });
           return;
         } else {
-          keyItems([["solid", C.tier[1], "Low"], ["solid", C.tier[2], "Marginal"], ["solid", C.tier[3], "Elevated"], ["solid", C.tier[4], "High"], ["gap", null, "No data"]]);
+          keyItems([["solid", C.tier[1], "Low"], ["solid", C.tier[2], "Marginal"], ["solid", C.tier[3], "Elevated"], ["solid", C.tier[4], "High"], ["gapdash", null, "No data"]]);
           const yy = (v) => B - (v / 4) * (B - T);
           [1, 2, 3, 4].forEach((v) => { g.strokeStyle = C.ruleSoft; g.lineWidth = 1.5; line(L, yy(v), R, yy(v)); text(["", "Low", "Marg", "Elev", "High"][v], L - 12, yy(v) + 8, { font: FONT(600, 22), color: C.muted, align: "right" }); });
-          gapRuns(levels.map((v) => v == null));
+          gapRuns(levels.map((v) => v == null), true);
           levels.forEach((v, j) => { if (v == null) return;
-            g.fillStyle = C.tier[v]; roundRect(X(j) - bw * 0.36, yy(v), bw * 0.72, B - yy(v), 4); g.fill(); text(bw >= 80 ? ["", "Low", "Marg", "Elev", "High"][v] : ["", "L", "M", "E", "H"][v], X(j), B - 12, { font: FONT(800, 20), color: C.tierText[v], align: "center" }); });
+            g.fillStyle = C.tier[v]; roundRect(X(j) - bw * 0.36, yy(v), bw * 0.72, B - yy(v), 4); g.fill(); if (C.tierEdge && C.edged.includes(v)) { g.strokeStyle = C.tierEdge; g.lineWidth = 1.5; g.stroke(); } text(bw >= 80 ? ["", "Low", "Marg", "Elev", "High"][v] : ["", "L", "M", "E", "H"][v], X(j), B - 12, { font: FONT(800, 20), color: C.tierText[v], align: "center" }); });
         }
       }
       /* no sunrise / sunset line in the chart panels: the header's daylight line gives the times (owner direction, #76) */

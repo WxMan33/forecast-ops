@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const C = require("../assets/ops-core.js");
 const D = require("../assets/ops-data.js");
+const { consistentNWS, mismatchMessage } = require("./nws-versions.js");
 
 const PLACES = [
   { name: "TQL Stadium, Cincinnati, OH", lat: 39.11113, lon: -84.52229 },
@@ -199,7 +200,9 @@ function writeSummary(status, error) {
     }
 
     /* ---------- NWS point forecast through the site's loader ---------- */
-    const NW = await D.loadNWS(where);
+    /* the gridpoint and the hourly forecast must come from the same NWS update to be compared (tests/nws-versions.js) */
+    const NV = await consistentNWS(() => D.loadNWS(where)), NW = NV.NW;
+    if (NV.refetched) console.log(`  nws: first answer mixed updates (gridpoint ${NV.first.grid}, hourly ${NV.first.hourly}); fetched again: ${NV.v.match ? "now both " + NV.v.grid : "still mixed"}`);
     if (!providerDown(`NWS at ${P.name}`, !NW.ok, NW.reason)) {
       const Pd = NW.periods, A = C.nws.onAxis(NW, B.ms);
       console.log(`  nws: ${NW.office} ${NW.gridX},${NW.gridY} · ${Pd.length} periods · ${NW.hourly.length} hourly · grid ${NW.status.ageH.grid == null ? "—" : NW.status.ageH.grid.toFixed(1) + " h old"} · errors: ${NW.errors.join("; ") || "none"}`);
@@ -207,16 +210,19 @@ function writeSummary(status, error) {
       ok(Pd.every((p, i) => i === 0 || p.s === Pd[i - 1].e), "nws: periods are contiguous");
       ok(Pd.every((p) => p.temp > -60 && p.temp < 130) && Pd.every((p) => p.pop == null || (p.pop >= 0 && p.pop <= 100)), "nws: period temps in °F, PoP a percent or null");
       if (A) {
-        const gT = C.nws.stateAt(NW.parts.grid.properties.temperature, NW.hourly.map((h) => h.s));
-        const d = NW.hourly.map((h, i) => (h.temp != null && gT[i] != null ? Math.abs(h.temp - gT[i]) : null)).filter((x) => x != null);
-        ok(d.length > 48 && Math.max(...d) <= 1, `nws: grid temperature matches the official hourly forecast (max diff ${d.length ? Math.max(...d).toFixed(2) : "—"} °F)`);
+        if (!NV.v.match) ok(false, mismatchMessage(NV.v));
+        else {
+          const gT = C.nws.stateAt(NW.parts.grid.properties.temperature, NW.hourly.map((h) => h.s));
+          const d = NW.hourly.map((h, i) => (h.temp != null && gT[i] != null ? Math.abs(h.temp - gT[i]) : null)).filter((x) => x != null);
+          ok(d.length > 48 && Math.max(...d) <= 1, `nws: grid temperature matches the official hourly forecast (max diff ${d.length ? Math.max(...d).toFixed(2) : "—"} °F; both from the ${NV.v.grid} update)`);
+        }
         ok(finite(A.temperature_2m).length >= 48, `nws: grid covers at least 48 h of the model axis (${finite(A.temperature_2m).length} h)`);
         ok(A.qpf.length > 0 && A.qpf.every((x) => x.e > x.s && (x.v == null || (x.v >= 0 && x.v < 10))), "nws: QPF intervals in inches, positive durations");
         const all = C.nws.totalOver(A.qpf, A.qpf[0].s, A.qpf[A.qpf.length - 1].e);
         ok(!all.covers || Math.abs(all.lower - A.qpf.reduce((t, x) => t + (x.v || 0), 0)) < 1e-9, "nws: interval totals are not duplicated");
         ok(finite(A.wind_gusts_10m).every((x) => x < 150), "nws: gusts converted to mph");
       } else ok(false, "nws: grid data present when the point forecast loads");
-      rec.nws = { office: NW.office, periods: Pd.length, errors: NW.errors };
+      rec.nws = { office: NW.office, periods: Pd.length, errors: NW.errors, updates: NV.v, refetched: NV.refetched };
     }
 
     /* ---------- winter profiles on real data ---------- */
