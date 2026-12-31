@@ -1,7 +1,7 @@
 {
   "schema": "licence-register/1",
-  "revision": "r18",
-  "updated": "2026-12-31T21:00Z",
+  "revision": "r19",
+  "updated": "2026-12-31T21:30Z",
   "human_register": "https://github.com/WxMan33/heads-up/issues/84#issuecomment-8257418735",
   "owner": "ws11 (with ws2 for data and ws9)",
   "rules": [
@@ -11,10 +11,11 @@
     "commercial_path: viable = P CLEAR; conditional = P HOLD with a known path (compliance step, credit, review); none = no path; unknown = not assessed. Only viable rows may become product dependencies.",
     "This file and the human register must agree. Change both in the same revision."
   ],
-  "product_hosts_note": "Record only: hosts the first-party pages and the API use, with product verdicts (C3, #84 8259788243). The preflight never matches these; research jobs still need a row in rows.",
+  "product_hosts_note": "Record only: hosts the first-party pages and the API use, with product verdicts (C3, #84 8259788243). The preflight never matches these; research jobs still need a row in rows. Each entry's scope says what the verdict covers; a host-only lookup is not enough (the IEM host, for example, is CLEAR only for verbatim NWS text). nominatim.openstreetmap.org is used on the personal profile only and is not on the commercial path.",
   "product_hosts": [
     {
       "id": "page-nws-api",
+      "scope": "whole host",
       "hosts": [
         "api.weather.gov"
       ],
@@ -36,6 +37,7 @@
     },
     {
       "id": "page-spc-nwsmaps",
+      "scope": "whole host",
       "hosts": [
         "www.spc.noaa.gov",
         "mapservices.weather.noaa.gov"
@@ -57,6 +59,7 @@
     },
     {
       "id": "page-wpc",
+      "scope": "whole host",
       "hosts": [
         "www.wpc.ncep.noaa.gov"
       ],
@@ -77,6 +80,7 @@
     },
     {
       "id": "page-nhc",
+      "scope": "whole host",
       "hosts": [
         "www.nhc.noaa.gov"
       ],
@@ -95,6 +99,7 @@
     },
     {
       "id": "page-nwps",
+      "scope": "whole host",
       "hosts": [
         "api.water.noaa.gov"
       ],
@@ -114,6 +119,7 @@
     },
     {
       "id": "page-awc-us",
+      "scope": "US-originated METAR, TAF, SIGMET, G-AIRMET, PIREP",
       "hosts": [
         "aviationweather.gov"
       ],
@@ -133,6 +139,7 @@
     },
     {
       "id": "page-awc-non-us",
+      "scope": "non-US station or FIR data",
       "hosts": [
         "aviationweather.gov"
       ],
@@ -151,6 +158,7 @@
     },
     {
       "id": "page-nomads-ifi-gtg",
+      "scope": "IFI and GTG products only",
       "hosts": [
         "nomads.ncep.noaa.gov"
       ],
@@ -170,6 +178,7 @@
     },
     {
       "id": "page-nesdis-hms",
+      "scope": "whole host",
       "hosts": [
         "www.ospo.noaa.gov",
         "satepsanone.nesdis.noaa.gov"
@@ -189,6 +198,7 @@
     },
     {
       "id": "page-noaa-point-feeds",
+      "scope": "our NOAA point feed files only",
       "hosts": [
         "wxman33.github.io",
         "raw.githubusercontent.com"
@@ -210,6 +220,7 @@
     },
     {
       "id": "page-openfreemap",
+      "scope": "whole host",
       "hosts": [
         "tiles.openfreemap.org"
       ],
@@ -228,6 +239,7 @@
     },
     {
       "id": "page-nws-text-via-iem",
+      "scope": "verbatim NWS text products only (archived TCV samples); nothing else from this host",
       "hosts": [
         "mesonet.agron.iastate.edu"
       ],
@@ -247,6 +259,7 @@
     },
     {
       "id": "page-ecmwf-open-data",
+      "scope": "our ECMWF point feed files",
       "hosts": [
         "wxman33.github.io",
         "raw.githubusercontent.com"
@@ -270,6 +283,7 @@
     },
     {
       "id": "page-maps-r2",
+      "scope": "our tiles, per source",
       "hosts": [
         "maps R2 bucket"
       ],
@@ -288,6 +302,7 @@
     },
     {
       "id": "page-rcc-acis",
+      "scope": "whole host",
       "hosts": [
         "data.rcc-acis.org"
       ],
@@ -307,6 +322,7 @@
     },
     {
       "id": "page-epa-airnow",
+      "scope": "the AirNow layers and files only",
       "hosts": [
         "services.arcgis.com/cJ9YHowT8TU7DUyn",
         "files.airnowtech.org"
@@ -326,6 +342,7 @@
     },
     {
       "id": "page-faa-nas",
+      "scope": "whole host",
       "hosts": [
         "nasstatus.faa.gov"
       ],
@@ -344,6 +361,7 @@
     },
     {
       "id": "page-nifc-wfigs",
+      "scope": "the WFIGS incident location and perimeter layers",
       "hosts": [
         "services3.arcgis.com"
       ],
@@ -358,6 +376,85 @@
       "commercial_path": "unknown",
       "conditions": [
         "No licence grant; state or local contributions possible; pending Brad."
+      ]
+    },
+    {
+      "id": "page-locationiq",
+      "scope": "in-page venue search in the browser only",
+      "hosts": [
+        "us1.locationiq.com"
+      ],
+      "used_by": [
+        "venue search (commercial profile)"
+      ],
+      "terms": "locationiq.com/pricing; locationiq.com/tos (updated 2026-03-31); locationiq.com/attribution",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "Free plan: 'You can use our free plan in commercial projects if you spread the love by adding a prominent link back to us ... <a href='https://locationiq.com'>Search by LocationIQ.com</a>'.",
+        "'Data © OpenStreetMap contributors, ODbL 1.0' with the ODbL linked.",
+        "Free account: cache request-response pairs for at most 48 hours; 5000 requests/day, 2/second; plain message on 429.",
+        "Privacy policy must say typed venue names and IP addresses go to LocationIQ."
+      ]
+    },
+    {
+      "id": "api-locationiq-passthrough",
+      "scope": "serving LocationIQ results through our own API",
+      "hosts": [
+        "us1.locationiq.com"
+      ],
+      "used_by": [
+        "(not used) geocoding through /v1 or MCP"
+      ],
+      "terms": "locationiq.com/tos: licence is 'nonsublicensable, nontransferable'",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "Needs LocationIQ's written consent."
+      ]
+    },
+    {
+      "id": "page-google-apps-script-analytics",
+      "scope": "beta analytics collector",
+      "hosts": [
+        "script.google.com"
+      ],
+      "used_by": [
+        "beta analytics (beta-analytics.js)"
+      ],
+      "terms": "Google account-level terms (not read: depends on the account Brad uses)",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "Payload is allowlisted and anonymous with opt-out; still a Google-hosted collector: account and terms are Brad's; privacy-policy mention."
+      ]
+    },
+    {
+      "id": "page-google-calendar",
+      "scope": "Calendar API v3 read-only scopes only",
+      "hosts": [
+        "www.googleapis.com"
+      ],
+      "used_by": [
+        "calendar import (event-beta.html)"
+      ],
+      "terms": "Google API Services User Data Policy (Limited Use)",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "calendar.events.readonly is a sensitive scope: a public launch needs Google OAuth app verification (Brad's, account-level); unverified apps show a warning and have a user cap."
       ]
     }
   ],
@@ -719,7 +816,7 @@
     {
       "id": "opencv",
       "kind": "software",
-      "packages": [{"name": "opencv-python", "version": "*"}, {"name": "opencv-python-headless", "version": "*"}],
+      "packages": [{"name": "opencv-python", "version": "5.1.0.95"}, {"name": "opencv-python-headless", "version": "5.1.0.95"}],
       "licence": "Apache-2.0; wheels bundle FFmpeg (LGPL-2.1); non-headless wheels bundle Qt 5 (LGPL-3)",
       "verdict": {"R": "CLEAR", "P": "HOLD"},
       "commercial_path": "conditional",

@@ -132,6 +132,10 @@ def validate_register(reg):
         for pk in row.get("packages", []):
             if not pk.get("name") or not pk.get("version"):
                 raise RegisterError("%s: packages need a name and a version" % row["id"])
+            if pk["version"] == "*" and row["verdict"]["R"] == "REJECT":
+                continue  # a deny list may name every version
+            if not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z.+!_-]*", str(pk["version"])):
+                raise RegisterError("%s: package %s needs one exact version, not %r" % (row["id"], pk["name"], pk["version"]))
         for dep in row.get("requires_rows", []):
             if dep not in ids:
                 raise RegisterError("%s requires unknown row %s" % (row["id"], dep))

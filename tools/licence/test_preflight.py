@@ -331,12 +331,25 @@ class Software(unittest.TestCase):
         self.assertEqual(run(job(action="run", packages=r17))["decision"], "ALLOW")
         self.assertEqual(refused(job(action="run", packages=["arm-pyart==2.3.0"]))["items"][0]["status"], "absent")
 
+    def test_packages_need_exact_versions(self):
+        for bad in ("*", "", ">=1.0", "1.*", "1.0 ", "latest||1"):
+            r = copy.deepcopy(REG)
+            next(x for x in r["rows"] if x["id"] == "opencv")["packages"][0]["version"] = bad
+            with self.assertRaises(pf.RegisterError, msg=repr(bad)):
+                pf.validate_register(r)
+        self.assertEqual(run(job(action="run", packages=["opencv-python==5.1.0.95"]))["decision"], "ALLOW")
+        for p in ("healpy==1.17.3", "healpy"):  # a REJECT deny list may still name every version
+            self.assertEqual(refused(job(action="run", packages=[p]))["decision"], "REFUSE", p)
+        for p in ("opencv-python==5.0.0.0", "opencv-python"):
+            self.assertEqual(refused(job(action="run", packages=[p]))["decision"], "REFUSE", p)
+
     def test_product_hosts_are_record_only(self):
         reg = REG
         P = {"CLEAR": "viable", "HOLD": "unknown"}
         for h in reg["product_hosts"]:
             self.assertEqual(h["verdict"]["R"], "CLEAR", h["id"])
             self.assertEqual(P[h["verdict"]["P"]], h["commercial_path"], h["id"])
+            self.assertTrue(h.get("scope"), h["id"])
         # A CLEAR product host must not open research downloads beyond the rows.
         for url in ("https://api.weather.gov/points/39.0446,-84.6723", "https://nasstatus.faa.gov/api/airport-status-information",
                     "https://tiles.openfreemap.org/planet"):
