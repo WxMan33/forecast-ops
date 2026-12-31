@@ -56,7 +56,8 @@
     return `<div class="dash-row" data-dash="guidance" data-state="ok">${parts.join(" ")}</div>`; // spaces so the row reads as words, not run together
   }
 
-  /* D: rows [{ name, cells: [{ color | colors: [a, b], text?, title? } | null], endText? }], axis { labels: [...], now? }.
+  /* D: rows [{ name, cells: [{ color | colors: [a, b], text?, title? } | null], endText? }], axis { labels: [...], now?, label? }.
+     label names the scrolling box (role=region) when the strip scrolls; without it the box gets no role and no name.
      text is a short visible code (S, R, FZRA, PL) so a type reads without colour or hover.
      null, or a cell without a usable #hex or var(--…) colour (or pair), inside a row = no data for that step (hatched). Steps after a row's last cell = its data has ended (marked,
      never coloured, never zero). A row with no cells is ended from the start. */
@@ -80,7 +81,8 @@
     const axisRow = `<div class="strip-row dash-axis" ${cols} aria-hidden="true"><span></span>${labels.map((l) => `<span class="dash-tick">${esc(l)}</span>`).join("")}</div>`;
     /* with visible codes, keep 34 px a column and let the strip scroll in its own box (focusable) rather than clip them */
     const wide = list.some((r) => Array.isArray(r.cells) && r.cells.some((c) => c && has(c.text) && bgOf(c)));
-    return `<div class="dash-strip strip-scroll${wide ? ' dash-wide" data-dash="strip" tabindex="0"' : '" data-dash="strip"'}><div class="strip dash-sgrid"${wide ? ` style="min-width:${64 + 34 * n}px"` : ""}>${list.map(row).join("")}${axisRow}</div></div>`;
+    const region = wide && has(ax.label) ? ` role="region" aria-label="${esc(ax.label)}"` : ""; // named only by the page
+    return `<div class="dash-strip strip-scroll${wide ? ' dash-wide" data-dash="strip" tabindex="0"' + region : '" data-dash="strip"'}><div class="strip dash-sgrid"${wide ? ` style="min-width:${64 + 34 * n}px"` : ""}>${list.map(row).join("")}${axisRow}</div></div>`;
   }
 
   /* E: folded on phones and open on wide screens (applyDetails), or always open with { collapsedOnPhone: false } */

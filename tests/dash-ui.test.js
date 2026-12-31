@@ -123,6 +123,11 @@ const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").repl
   // with text in its cells the strip keeps room for the codes and scrolls in its own box on a phone, never clipping them
   A.match(tx, /<div class="dash-strip strip-scroll dash-wide" data-dash="strip" tabindex="0"><div class="strip dash-sgrid" style="min-width:234px">/, "text cells: a minimum width (64 px names + 34 px a column), scrollable and keyboard-focusable");
   A.match(D.sourceStrip([{ name: "N", cells: [{ color: "#abc" }] }], { labels: ["a"] }), /<div class="dash-strip strip-scroll" data-dash="strip"><div class="strip dash-sgrid">/, "colour-only strips still fit the screen");
+  // the scrolling box is a named region only when the page names it (ws4, 8245696108); no default word, no bare region
+  const named = D.sourceStrip([{ name: "HRRR", cells: [{ color: "#abc", text: "S" }] }], { labels: ["a"], label: "Precipitation type <by source>" });
+  A.match(named, /<div class="dash-strip strip-scroll dash-wide" data-dash="strip" tabindex="0" role="region" aria-label="Precipitation type &lt;by source&gt;">/, "axis.label: role=region and the page's own aria-label, escaped");
+  A.doesNotMatch(tx, /role=|aria-label/, "no label: neither role nor aria-label");
+  A.doesNotMatch(D.sourceStrip([{ name: "N", cells: [{ color: "#abc" }] }], { labels: ["a"], label: "x" }), /role=|aria-label/, "a strip that does not scroll is not made a region");
 }
 
 /* ---------- E: detailsSection: collapsed on phones, open on wide screens ---------- */
