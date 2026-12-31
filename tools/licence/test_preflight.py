@@ -412,6 +412,32 @@ class Software(unittest.TestCase):
         # Nominatim: personal profile only, and not product-cleared (OSMF policy; Brad's decision).
         self.assertEqual(ids["page-nominatim"]["verdict"]["P"], "HOLD")
         self.assertIn("never the commercial profile", ids["page-nominatim"]["scope"])
+        # r25: a personal-only product host carries the boolean flag, and the flag and the wording stay in step.
+        import re
+        wording = re.compile(r"personal[- ]profile only|never the commercial profile", re.I)
+        for h in reg["product_hosts"]:
+            said = bool(wording.search(h.get("scope", "") + " " + h.get("split_by", "")))
+            self.assertEqual(h.get("personal_only", False) is True, said, h["id"])
+            if h.get("personal_only"):
+                self.assertNotEqual(h["verdict"]["P"], "CLEAR", h["id"])
+        self.assertIs(ids["page-nominatim"]["personal_only"], True)
+        # r25: hosts are bare hostnames; anything narrower goes in paths.
+        for h in reg["product_hosts"]:
+            for host in h["hosts"]:
+                self.assertNotIn("/", host, h["id"])
+        self.assertEqual(ids["page-epa-airnow"]["paths"], ["services.arcgis.com/cJ9YHowT8TU7DUyn/"])
+        # r25: SPC Comments are held for redistribution too, and stripped at our proxy.
+        spc = " ".join(ids["page-spc-nwsmaps"]["conditions"])
+        self.assertIn("display AND redistribution", spc)
+        self.assertIn("functions/api/spc", spc)
+        # r25: ECMWF stays P HOLD while the owner's outreach is in progress.
+        self.assertEqual(ids["page-ecmwf-open-data"]["verdict"]["P"], "HOLD")
+        self.assertIn("Owner outreach in progress", " ".join(ids["page-ecmwf-open-data"]["conditions"]))
+        # r25: review candidates are notes only: never a row or a product host, so the preflight cannot match them.
+        names = {r["id"] for r in reg["rows"]} | set(ids)
+        for c in reg.get("review_candidates", []):
+            self.assertNotIn(c["id"], names)
+            self.assertIn("not started", c["status"])
         # A CLEAR product host must not open research downloads beyond the rows.
         for url in ("https://api.weather.gov/points/39.0446,-84.6723", "https://nasstatus.faa.gov/api/airport-status-information",
                     "https://tiles.openfreemap.org/planet"):
