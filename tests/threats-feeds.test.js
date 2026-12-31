@@ -395,11 +395,18 @@ ok("RADAR: the newest CONUS MRMS image time from the map service's footprint lay
   assert.ok(F.RADAR_TILE_URL.includes("{bbox-epsg-3857}") && F.RADAR_TILE_URL.startsWith("https://mapservices.weather.noaa.gov/"));
 });
 
-ok("STORM REPORTS: SPC's filtered reports for Nov 12, 2026 (Delaware tornadoes): three sections, UTC times, magnitudes in their units, comments with commas kept", () => {
+ok("STORM REPORTS: SPC's filtered reports for Nov 12, 2026 (Delaware tornadoes): three sections, UTC times, magnitudes in their units; the remarks are dropped at parse (licence register: HOLD), the office kept", () => {
   const r = F.parseStormReports(fs.readFileSync(FX("spc-reports-261112-filtered.csv"), "utf8"), "2026-11-12");
   const by = r.reduce((o, x) => ((o[x.type] = (o[x.type] || 0) + 1), o), {}); assert.deepStrictEqual(by, { tornado: 3, wind: 2, hail: 22 });
   const t = r.find((x) => x.type === "tornado"); assert.strictEqual(t.observed, "2026-11-12T18:05:00.000Z"); assert.deepStrictEqual(t.point, [-75.7, 39.64]); assert.strictEqual(t.magText, "rating not given"); assert.strictEqual(t.office, "PHI");
-  assert.ok(t.comments.startsWith("On the afternoon of November 12th... an EF-1 tornado"), t.comments);
+  /* SPC's Comments column is HOLD for product use (ws11's register, via ws0): no field and no remark text survives parsing;
+     the office is read from the trailing "(PHI)" first, and the event fields stay */
+  assert.ok(!("comments" in t), "no comments field"); assert.ok(r.every((x) => !("comments" in x)), "no report keeps a comments field");
+  assert.ok(!/On the afternoon|EF-1 tornado/.test(JSON.stringify(r)), "no remark text anywhere in a parsed report");
+  assert.deepStrictEqual([t.office, t.location, t.state, typeof t.county, t.magnitude], ["PHI", t.location, "DE", "string", null]); assert.ok(t.location && t.county, "location and county kept");
+  const h0 = r.find((x) => x.type === "hail"); assert.ok(h0.office && /^[A-Z]{3}$/.test(h0.office) && h0.magnitude > 0 && h0.magText && h0.location && h0.county && h0.state, "a hail report keeps office, magnitude, location, county, state");
+  /* the Threat Map reads no remark text: the popup and the list row show only event fields */
+  assert.ok(!/\.comments\b/.test(fs.readFileSync(path.join(__dirname, "..", "assets", "threats.js"), "utf8")), "threats.js reads no .comments");
   const h = r.find((x) => x.location === "1 NE Burlington Twp"); assert.strictEqual(h.magnitude, 1.75); assert.strictEqual(h.title, "Hail · 1.75 in · 1 NE Burlington Twp, NJ");
   assert.strictEqual(F.parseStormReports("Time,F_Scale,Location,County,State,Lat,Lon,Comments\n0130,EF2,Somewhere,Some,KS,38.1,-97.2,(ICT)\n", "2026-11-12")[0].observed, "2026-11-13T01:30:00.000Z"); // before 12Z: the next date
   assert.deepStrictEqual(F.parseStormReports("Time,F_Scale,Location,County,State,Lat,Lon,Comments\nTime,Speed,Location,County,State,Lat,Lon,Comments\nTime,Size,Location,County,State,Lat,Lon,Comments\n", "2026-11-23"), []); // a quiet day

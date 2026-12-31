@@ -298,7 +298,7 @@
       ["Where", esc(p.location + " · " + p.county + " County, " + p.state)], ["Venue", `<b>${esc(T.distanceText(d.km) + " " + d.dir)}</b> <span style="color:var(--muted)">of ${esc(venue.name)}</span>`],
       ["Reported via", esc(p.office ? "NWS " + p.office : "NWS")], ["Source", official() ? `<a href="${esc(p.source.url)}" target="_blank" rel="noopener">${esc(p.source.name)}</a>` : esc(p.source.name)]];
     return `<button type="button" class="px-back" data-back>← Back</button><div style="--tx-c:${colorOf(p)}">${swatch(p, 40)} <span class="tx-kind">STORM REPORT</span></div><div class="px-title">${esc(p.title)}</div>`
-      + `<dl class="px-rows">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>` + (p.comments ? `<p class="px-headline">${esc(p.comments)}</p>` : "")
+      + `<dl class="px-rows">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`
       + `<p class="lg-note">A preliminary report, not a confirmed survey: it can be revised, and a single storm can produce several reports.</p>`;
   }
   function incidentDetail(p) {
@@ -1545,7 +1545,7 @@
     const row = (kind, title, meta) => `<button type="button" class="tx-item" data-id="${esc(p.id)}" style="--tx-c:${colorOf(p)}">${swatch(p)}<span><span class="tx-kind">${esc(kind)}</span><b>${esc(title)}</b><span class="tx-meta">${esc(meta)}</span></span></button>`;
     if (p.kind === "incident") return row(p.category === "RX" ? "PRESCRIBED FIRE" : "WILDFIRE", p.name || p.title, incFacts(p));
     if (p.kind === "gauge") return row("RIVER GAUGE", p.name, (FX.GAUGE_WORD[p.category] || p.category) + (p.obs && p.obs.value != null ? " · " + p.obs.value + " " + p.obs.unit + " now" : ""));
-    if (p.kind === "lsr") return row("STORM REPORT", p.title, t(p.observed, true) + (p.comments ? " · " + p.comments.slice(0, 80) + (p.comments.length > 80 ? "…" : "") : ""));
+    if (p.kind === "lsr") return row("STORM REPORT", p.title, t(p.observed, true));
     if (p.kind === "smoke") return row("SATELLITE SMOKE", (p.category || "") + " smoke detected", "Observed " + t(p.obsStart) + " → " + t(p.obsEnd) + (p.satellite ? " · " + p.satellite : ""));
     if (p.kind === "aqobs") return row("AIR QUALITY", p.site || "AirNow monitor", "AQI " + p.aqi + " · " + (p.category || "") + " · observed " + t(p.observed) + " · preliminary");
     if (p.kind === "metar" || p.kind === "taf") return row(p.kind === "metar" ? "METAR" : "TAF", (p.airport || "") + (p.category ? " · " + p.category : ""), (p.kind === "metar" ? "Observed " : "Issued ") + t(p.observed || p.issued));
