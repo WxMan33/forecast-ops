@@ -107,7 +107,7 @@
       }
       return { ...b, nws, hrrr, nbm };
     });
-    return { iv: { nbm: nbmSnow, hrrr: hrrrSnow, nwsSnow }, used, missing, notHere, odds, nwsOk, nwsReason: nw && !nw.ok ? nw.reason : null, amounts, total, ptype,
+    return { iv: { nbm: nbmSnow, hrrr: hrrrSnow, nwsSnow, nwsIce }, used, missing, notHere, odds, nwsOk, nwsReason: nw && !nw.ok ? nw.reason : null, amounts, total, ptype,
       reach: used.hrrr ? Date.parse(used.hrrr.pay.times[used.hrrr.pay.times.length - 1]) : null,
       nwsReach: nwsSnow && nwsSnow.length ? Math.max(...nwsSnow.map((x) => x.e)) : null,
       nbmReach: nbmSnow && nbmSnow.length ? Math.max(...nbmSnow.map((x) => x.e)) : null };
@@ -117,15 +117,20 @@
   const SNOW_SHOWN = 0.05, ICE_SHOWN = 0.005; // the table's own rounding: under these a block reads 0 or T
   function lead(r) {
     const hi = (t) => (t && t.covers ? t.upper : null);
-    const firstOf = (k, min) => { const b = r.amounts.find((x) => hi(x[k]) != null && hi(x[k]) >= min); return b ? b.s : null; };
+    /* onset: the source's first value with any amount above 0 in the block, as { s, e, exact }. Only an hourly value (1 h or
+       less) gives an exact start; a longer one (NWS 6 h intervals, NBM 6 h windows) is a forecast window, said as its start to
+       end, never "from" its start (Brad, via ws0). With no value found, the block itself is the window */
+    const onsetIn = (ivs, b) => { const x = (ivs || []).filter((y) => y.s < b.e && y.e > b.s && y.v > 0).sort((y, z) => y.s - z.s || (y.e - y.s) - (z.e - z.s))[0];
+      return x ? { s: x.s, e: x.e, exact: x.e - x.s <= H } : { s: b.s, e: b.e, exact: false }; };
+    const firstOf = (k, min) => { const b = r.amounts.find((x) => hi(x[k]) != null && hi(x[k]) >= min); return b ? onsetIn(r.iv && r.iv[k], b) : null; };
     const when = { nwsSnow: firstOf("nwsSnow", SNOW_SHOWN), nwsIce: firstOf("nwsIce", ICE_SHOWN), nbm: null, nbmGap: null };
     /* NBM: the first block whose snow shows; a block its values don't cover (a gap inside the run) still counts when its known
        hours alone show snow: then "snow from" is the first known snowy hour, and the missing span is named (ws4/ws13) */
     for (const b of r.amounts) {
-      if (b.nbm && b.nbm.covers) { if (hi(b.nbm) >= SNOW_SHOWN) { when.nbm = b.s; break; } continue; }
+      if (b.nbm && b.nbm.covers) { if (hi(b.nbm) >= SNOW_SHOWN) { when.nbm = onsetIn(r.iv && r.iv.nbm, b); break; } continue; }
       const known = (r.iv && r.iv.nbm ? r.iv.nbm : []).filter((x) => x.s >= b.s && x.e <= b.e && x.v != null).sort((x, y) => x.s - y.s);
       if (!known.length || known.reduce((a, x) => a + Math.max(0, x.v), 0) < SNOW_SHOWN) continue;
-      when.nbm = known.find((x) => x.v > 0).s;
+      when.nbm = onsetIn(known, b);
       const holes = []; let m = b.s; known.forEach((x) => { if (x.s > m) holes.push({ s: m, e: x.s }); m = Math.max(m, x.e); }); if (m < b.e) holes.push({ s: m, e: b.e });
       when.nbmGap = holes; break;
     }
@@ -136,7 +141,7 @@
     /* how far some amount source (the NWS grid, NBM snowfall) reaches into the window: a dry headline is said only that far */
     const reaches = [r.nwsOk ? r.nwsReach : null, r.used.nbm ? r.nbmReach : null].filter((x) => x != null && x > r.total.s);
     const amtReach = reaches.length ? Math.min(Math.max(...reaches), r.total.e) : null;
-    return { wet, when, amtReach, first: wet ? Math.min(...[when.nwsSnow, when.nwsIce, when.nbm].filter((x) => x != null)) : null,
+    return { wet, when, amtReach, first: wet ? Math.min(...[when.nwsSnow, when.nwsIce, when.nbm].filter((x) => x != null).map((x) => x.s)) : null,
       measurable: peak("snowfall_probability_gt_0p1in"), inch: peak("snowfall_probability_gt_1in"), oddsReach: oddsReach > r.total.s ? oddsReach : null };
   }
 
@@ -199,6 +204,9 @@
     const L = lead(r), at = (m) => `${when(m, tz, true)} ${esc(zone(m, tz))}`, out = [], cover = [];
     const ns = inchTxt(r.total.nwsSnow), ni = inchTxt(r.total.nwsIce, 2), nb = r.used.nbm ? inchTxt(r.total.nbm) : null;
     const winTxt = `${span(r.total, tz)} ${esc(zone(r.total.s, tz))}`;
+    /* an hourly onset is a start ("snow from Sun 3 PM EST"); a block or window onset is that window, never "from" (Brad, via
+       ws0): the official NWS grid's is "forecast" ("snow forecast Sun 1 AM - 7 AM EST"), model guidance's "possible" */
+    const onTxt = (what, o, official) => (o.exact ? `${what} from ${at(o.s)}` : `${what} ${official ? "forecast" : "possible"} ${span(o, tz)} ${esc(zone(o.s, tz))}`);
     const gapTxt = L.when.nbmGap && L.when.nbmGap.length ? `; no value for ${L.when.nbmGap.map((g) => span(g, tz)).join(", ")} ${esc(zone(L.when.nbmGap[0].s, tz))}` : "";
     /* never an all-clear past what the sources cover: dry is said only through the furthest amount source's reach */
     if (!L.wet && L.amtReach == null) out.push(`<p class="wc-lead" data-lead="none"><b>No source covers this window</b> (${winTxt}): there are no snow or ice amounts to read, so nothing is said either way.</p>`);
@@ -207,9 +215,9 @@
     else if (L.when.nwsSnow == null && L.when.nwsIce == null) {
       /* only the NBM shows snow: the headline names it as guidance, never as the forecast */
       const nwsTxt = r.nwsOk && r.nwsReach ? `none in the official NWS forecast${r.nwsReach < r.total.e ? ` through ${at(r.nwsReach)}` : ""}` : "the official NWS forecast isn't available";
-      out.push(`<p class="wc-lead" data-lead="wet-nbm"><b>Snow shows in NBM guidance in this window</b> (${winTxt}): snow from ${at(L.when.nbm)} (NBM guidance${gapTxt}); ${nwsTxt}.</p>`);
+      out.push(`<p class="wc-lead" data-lead="wet-nbm"><b>Snow shows in NBM guidance in this window</b> (${winTxt}): ${onTxt("snow", L.when.nbm)} (NBM guidance${gapTxt}); ${nwsTxt}.</p>`);
     } else {
-      const starts = [L.when.nwsSnow != null ? `snow from ${at(L.when.nwsSnow)} (NWS)` : "", L.when.nwsIce != null ? `ice from ${at(L.when.nwsIce)} (NWS)` : "", L.when.nbm != null && L.when.nbm !== L.when.nwsSnow ? `snow from ${at(L.when.nbm)} (NBM guidance${gapTxt})` : ""].filter(Boolean);
+      const starts = [L.when.nwsSnow != null ? `${onTxt("snow", L.when.nwsSnow, true)} (NWS)` : "", L.when.nwsIce != null ? `${onTxt("ice", L.when.nwsIce, true)} (NWS)` : "", L.when.nbm != null && !(L.when.nwsSnow && L.when.nbm.s === L.when.nwsSnow.s && L.when.nbm.e === L.when.nwsSnow.e) ? `${onTxt("snow", L.when.nbm)} (NBM guidance${gapTxt})` : ""].filter(Boolean);
       out.push(`<p class="wc-lead" data-lead="wet"><b>Snow or ice is forecast in this window</b> (${winTxt}): ${starts.join("; ")}.</p>`);
     }
     const amts = [!r.nwsOk ? `<li><b>Official NWS forecast:</b> not available (${esc(r.nwsReason || "no answer")}).</li>`

@@ -43,6 +43,17 @@ const HRRRSNOW = JSON.parse(JSON.stringify(SAMPLE.hrrr));
 { HRRRSNOW.units.snowfall = 'cm'; HRRRSNOW.synthetic = 'HRRR snowfall added for tools/winter-commercial-check.js';
   HRRRSNOW.points.forEach((pt) => { const b = pt.members.deterministic; b.hourly.snowfall = HRRRSNOW.times.map((t) => { const h = Date.parse(t); return pt.id === 'cvg' && h >= Date.parse('2026-12-27T07:00Z') && h <= Date.parse('2026-12-27T10:00Z') ? 0.8 : 0; }); }); }
 const FILES = { nbm: SNOWY, hrrr: HRRRSNOW, gefs: GEFS, ens: ENS };
+/* SYNTHETIC (not a forecast): NBM snowfall only in its 6 h window 00-06Z Dec 29 (1.2 cm; Mon 7 PM - Tue 1 AM EST), past its
+   hourly values, so the onset is that NBM window, crossing midnight, never "from" a time */
+const NBM6 = JSON.parse(JSON.stringify(SAMPLE.nbm)); NBM6.synthetic = 'NBM snowfall 1.2 cm in its 6 h window 00-06Z Dec 29 only';
+NBM6.points.find((x) => x.id === 'cvg').members.deterministic.intervals.snowfall[0].v = 1.2;
+/* SYNTHETIC (not a forecast): NBM snowfall 19-20Z Dec 27 a trace (0.02 cm, under the shown 0.05"), then 0.5 cm an hour
+   20-22Z, late in its 6 h block (18-00Z, Sun 1 PM - 7 PM EST). "snow from" is the first hour with any amount above 0,
+   the trace hour (Sun 2 PM EST), not the block start and not the first hour over the threshold (ws4/ws13) */
+const LATESNOW = JSON.parse(JSON.stringify(SAMPLE.nbm)); LATESNOW.synthetic = 'NBM snowfall: a trace 19-20Z, then 20-22Z Dec 27 (late in its block)';
+{ const b = LATESNOW.points.find((x) => x.id === 'cvg').members.deterministic;
+  LATESNOW.times.forEach((t, i) => { const h = Date.parse(t); if (h > Date.parse('2026-12-27T20:00Z') && h <= Date.parse('2026-12-27T22:00Z')) b.hourly.snowfall[i] = 0.5;
+    if (h === Date.parse('2026-12-27T20:00Z')) b.hourly.snowfall[i] = 0.02; }); }
 /* SYNTHETIC (not a forecast): NBM snowfall only in 13-16Z Dec 27 (0.5 cm an hour), with 16-18Z missing, so the snow is
    known inside a 6 h block (12-18Z, Sun 7 AM - 1 PM EST) that the block total can't cover (ws4/ws13) */
 const GAPSNOW = JSON.parse(JSON.stringify(SAMPLE.nbm)); GAPSNOW.synthetic = 'NBM snowfall 13-16Z Dec 27, 16-18Z missing (a gap inside the snow block)';
@@ -101,6 +112,18 @@ const GRID = { properties: { updateTime: iso(NOW - H), validTimes: `${iso(D0)}/P
     { validTime: `${iso(D0 + 6 * H)}/PT6H`, value: [{ weather: 'snow', coverage: 'likely', intensity: 'moderate' }] },
     { validTime: `${iso(D0 + 12 * H)}/PT3H`, value: [{ weather: 'freezing_rain', coverage: 'chance', intensity: 'light' }] }] } } };
 let grid = GRID;
+/* NIGHT: GRID with its snow and ice moved overnight. Snow 03-06Z Dec 28 (PT3H, Sun 10 PM - Mon 1 AM EST) crosses midnight;
+   ice 05-08Z Dec 28 (PT3H) starts at 12 AM EST. Both are windows, never "from" a time (Brad, via ws0) */
+const NIGHT = JSON.parse(JSON.stringify(GRID));
+{ const P = NIGHT.properties, z = (k) => ({ validTime: `${iso(D0 + k * 6 * H)}/PT6H`, value: 0 }), at = (h, n, v) => ({ validTime: `${iso(D0 + h * H)}/PT${n}H`, value: v });
+  P.snowfallAmount.values = [0, 1, 2, 3].map(z).concat([at(24, 3, 0), at(27, 3, 25.4)], Array.from({ length: 23 }, (_, k) => z(k + 5)));
+  P.iceAccumulation.values = [0, 1, 2, 3].map(z).concat([at(24, 5, 0), at(29, 3, 2.54), at(32, 4, 0)], Array.from({ length: 22 }, (_, k) => z(k + 6)));
+  P.weather.values = []; }
+/* ICEHR: GRID with its 12-18Z ice as hourly values: 12-13Z 0, 13-14Z a trace (0.1 mm), 14-15Z 2.54 mm, 15-18Z 0, so the
+   NWS "ice from" is the first hour with any amount (13Z, Sun 8 AM EST), not the block start */
+const ICEHR = JSON.parse(JSON.stringify(GRID));
+ICEHR.properties.iceAccumulation.values = [...ICEHR.properties.iceAccumulation.values.filter((x, k) => k !== 2),
+  ...[[12, 1, 0], [13, 1, 0.1], [14, 1, 2.54], [15, 3, 0]].map(([h, n, v]) => ({ validTime: `${iso(D0 + h * H)}/PT${n}H`, value: v }))];
 /* DRY24: the dry grid with snow and ice amounts for the first 24 h only (00Z Dec 27 to 00Z Dec 28, Sun 7 PM EST), so the NWS stops early */
 const DRY = JSON.parse(JSON.stringify(GRID)); DRY.properties.snowfallAmount.values.forEach((x) => (x.value = 0)); DRY.properties.iceAccumulation.values.forEach((x) => (x.value = 0)); DRY.properties.weather.values = [];
 const DRY24 = JSON.parse(JSON.stringify(DRY)); ['snowfallAmount', 'iceAccumulation'].forEach((k) => { DRY24.properties[k].values = DRY24.properties[k].values.slice(0, 4); });
@@ -197,7 +220,8 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       { const all = await p.evaluate(() => document.body.innerText); check(!/on this plan/i.test(all), 'airport: no "on this plan" wording anywhere on the page'); }
       /* the lead card: what could stick, when, and from which source; coverage of each source */
       check(!v.leadHidden && v.leadKind === 'wet' && /Snow or ice is forecast in this window/.test(v.lead), `lead: shown, and says snow or ice is forecast (${v.lead.slice(0, 120)})`);
-      check(/snow from Sun 1 AM EST \(NWS\)/.test(v.lead) && /ice from Sun 7 AM EST \(NWS\)/.test(v.lead), 'lead: NWS snow from 1 AM and ice from 7 AM, each named as NWS');
+      check(/snow forecast Sun 1 AM – 7 AM EST \(NWS\)/.test(v.lead) && /ice forecast Sun 7 AM – 1 PM EST \(NWS\)/.test(v.lead) && !/(snow|ice) from [^;(]*\(NWS\)/.test(v.lead),
+        `lead: the NWS 6 h snow and ice onsets read as their windows (snow forecast Sun 1 AM – 7 AM, ice forecast Sun 7 AM – 1 PM), each named as NWS, never "from" a time (${(v.lead.match(/: (snow|ice)[^.]*/) || [''])[0]})`);
       check(v.head && v.head.official.join(' / ') === 'Snow 1.0" Sat 10 PM – Tue 10 PM EST / Ice 0.10" Sat 10 PM – Tue 10 PM EST' && v.head.rows[0] === 'NOAA NBM snowfall (model guidance) | 2.1" | Sat 10 PM – Tue 10 PM EST',
         `header: the official NWS totals in their own card, the NBM guidance total in its own row, each with its period (${v.head && v.head.official.join(' / ')} // ${v.head && v.head.rows.join(' // ')})`);
       check(v.head && v.head.chips.join(' ') === 'NWS forecast:fresh NBM 00Z:fresh HRRR 23Z:fresh' && v.head.rows.some((x) => /^HRRR snowfall \(model guidance\) \| 1\.3" \| Sat 10 PM – Sun 7 AM EST; its run ends Sun 12 PM EST$/.test(x)) && !/HIGH|ELEVATED|tier/i.test(v.lead),
@@ -289,6 +313,23 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(/^wet/.test(v.leadKind) && /snow from Sun 8 AM EST \(NBM guidance; no value for Sun 11 AM – 1 PM EST\)/.test(v.lead) && !/No snow or ice amounts/.test(v.lead),
         `gap in the snow block: the lead's "snow from" is the first known snow hour, and it names the gap (${v.leadKind}: ${v.lead.slice(0, 220)})`);
       check(!st.errors.length, 'gap in the snow block: no page errors'); await ctx.close(); }
+    /* 1g. snow late in a covered block: "snow from" is the first hour with snow in the hourly values, not the block's start */
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: LATESNOW, hrrr: SAMPLE.hrrr } }), v = await read(p);
+      check(/^wet/.test(v.leadKind) && /snow from Sun 2 PM EST \(NBM guidance\)/.test(v.lead),
+        `snow late in its block: "snow from" is the first hour with any amount (the trace at Sun 2 PM EST), not the block start or the first hour over 0.05" (${v.lead.slice(0, 240)})`);
+      check(!st.errors.length, 'snow late in its block: no page errors'); await ctx.close(); }
+    /* block and window onsets (NWS intervals over 1 h, NBM 6 h windows) read as windows, also across midnight */
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { nwsGrid: NIGHT, files: { nbm: NBM6, hrrr: SAMPLE.hrrr } }), v = await read(p);
+      check(/snow forecast Sun 10 PM – Mon 1 AM EST \(NWS\)/.test(v.lead), `overnight: the NWS snow window crossing midnight reads "Sun 10 PM – Mon 1 AM" (${(v.lead.match(/: [^.]*/) || [''])[0]})`);
+      check(/ice forecast Mon 12 AM – 3 AM EST \(NWS\)/.test(v.lead), `overnight: the NWS ice window starting at midnight reads "Mon 12 AM – 3 AM" (${(v.lead.match(/ice[^;.]*/) || [''])[0]})`);
+      check(/snow possible Mon 7 PM – Tue 1 AM EST \(NBM guidance\)/.test(v.lead), `NBM 6 h window: the onset is the window, "Mon 7 PM – Tue 1 AM", across midnight (${(v.lead.match(/[^;:]*NBM guidance\)/) || [''])[0]})`);
+      check(!/(snow|ice) from /.test(v.lead), 'overnight and NBM window: no "from <time>" for a block or window source');
+      check(!/(snow|ice) possible [^;(]*\(NWS\)/.test(v.lead) && !/(snow|ice) forecast [^;(]*\(NBM guidance/.test(v.lead) && /snow forecast [^;(]*\(NWS\)/.test(v.lead) && /snow possible [^;(]*\(NBM guidance\)/.test(v.lead),
+        'overnight and NBM window: the official NWS windows say "forecast", never "possible"; the NBM window says "possible", never "forecast"');
+      check(!st.errors.length && !Object.keys(st.restricted).length, 'overnight: no page errors, no Open-Meteo'); await ctx.close(); }
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { nwsGrid: ICEHR }), v = await read(p);
+      check(/ice from Sun 8 AM EST \(NWS\)/.test(v.lead), `NWS hourly ice: "ice from" is the first hour with any amount (Sun 8 AM EST), not the block start (${(v.lead.match(/ice from[^;.]*/) || [''])[0]})`);
+      check(!st.errors.length, 'NWS hourly ice: no page errors'); await ctx.close(); }
     /* 1b. NBM odds to f054 in the file: the lead quotes the highest single 6 h period for more than 0.1" and 1", with the
        period, never a sum, and says the odds stop at f054 (Tue 1 AM EST); no signal tier is made from them */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: ODDS54, hrrr: SAMPLE.hrrr } }), v = await read(p);
@@ -448,10 +489,10 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
         amounts: a, total: { s: s0, e: s0 + 24 * H, nbm: T(1), nwsSnow: T(1), nwsIce: T(0) } });
       const apart = WC.leadHtml(mk([blk(0, 0.5, 0), blk(1, 0.5, 1), blk(2, 0, 0), blk(3, 0, 0)]), 'America/New_York');
       const same = WC.leadHtml(mk([blk(0, 0.5, 1), blk(1, 0.5, 0), blk(2, 0, 0), blk(3, 0, 0)]), 'America/New_York');
-      check(/data-lead="wet"/.test(apart) && /snow from Sun 7 AM EST \(NWS\); snow from Sun 1 AM EST \(NBM guidance\)/.test(apart),
+      check(/data-lead="wet"/.test(apart) && /snow forecast Sun 7 AM – 1 PM EST \(NWS\); snow possible Sun 1 AM – 7 AM EST \(NBM guidance\)/.test(apart) && !/(snow|ice) from /.test(apart),
         `mixed headline: NBM's earlier start is named as NBM guidance beside the NWS start (${(apart.match(/window<\/b>[^<]*/) || [''])[0]})`);
       check([apart, same].every((h) => scopeOk(h.replace(/<[^>]+>/g, ''))), 'mixed headline: no accumulation or travel claim outside the scope sentence');
-      check(/snow from Sun 1 AM EST \(NWS\)/.test(same) && !/NBM guidance\)/.test(same), 'mixed headline: a shared start is said once, as NWS'); }
+      check(/snow forecast Sun 1 AM – 7 AM EST \(NWS\)/.test(same) && !/NBM guidance\)/.test(same), 'mixed headline: a shared window is said once, as NWS'); }
     /* 4d. only the NBM has snow (NWS dry): the headline names NBM guidance, not the forecast */
     { const { ctx, p } = await open(browser, base, AIRPORT, { nwsGrid: DRY }), v = await read(p);
       check(scopeOk(v.lead), `NBM only: the lead makes no accumulation or travel claim (${scopeHits(v.lead).join(', ')})`);
@@ -476,8 +517,8 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { oldIcu: true }), v = await read(p);
       const emu = await p.evaluate(() => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric' }).format(new Date('2026-12-27T06:00Z')));
       check(emu === 'Sun,\u202f1\u202fAM'.replace('\u202f1', ' 1'), `older ICU emulated in the page (${JSON.stringify(emu)})`);
-      check(v.amt.some((r) => /^Sun 1 AM – 7 AM$/.test(r[0])) && /snow from Sun 1 AM EST \(NWS\)/.test(v.lead) && /NWS amounts through Tue 10 PM EST/.test(v.lead) && !/[A-Z][a-z]{2},|\u202f/.test(v.lead + v.amt.map((r) => r[0]).join('')),
-        `older ICU: amounts rows and the lead read "Sun 1 AM", never "Sun, 1 AM" (${v.amt.map((r) => r[0]).slice(0, 3).join(' | ')}; ${(v.lead.match(/snow from[^;.]*/) || [''])[0]})`);
+      check(v.amt.some((r) => /^Sun 1 AM – 7 AM$/.test(r[0])) && /snow forecast Sun 1 AM – 7 AM EST \(NWS\)/.test(v.lead) && /NWS amounts through Tue 10 PM EST/.test(v.lead) && !/[A-Z][a-z]{2},|\u202f/.test(v.lead + v.amt.map((r) => r[0]).join('')),
+        `older ICU: amounts rows and the lead read "Sun 1 AM", never "Sun, 1 AM" (${v.amt.map((r) => r[0]).slice(0, 3).join(' | ')}; ${(v.lead.match(/snow (from|possible)[^;.]*/) || [''])[0]})`);
       check(!st.errors.length, 'older ICU: no page errors'); await ctx.close(); }
     /* 5a. the 7-day window, ECMWF ENS 6-hourly after 144 h: its members stay in every day (a step only GEFS has is not a
        missing value), each day's values equal the module's, and the chart's member count never alternates */
