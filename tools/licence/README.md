@@ -72,10 +72,10 @@ for o in result["obligations"]:
 
 Or call `check(manifest, audit_path=...)`, which returns an audit id (`revision/time/manifest-hash`) or raises.
 
-**Not covered** (refused until ruled on): `aviationweather.gov/data/cache/metars.cache.csv.gz` holds non-US stations, which are HOLD. Use `/api/data/metar?ids=` with US stations instead. An individual `api.weather.gov/products/{id}` fetch is allowed only as `{"url": ".../products/<uuid>", "parent": "https://api.weather.gov/products/types/LSR..."}`, with the id taken from that listing. After the fetch, `check_nws_product(json)` must confirm `productCode` is `LSR`; otherwise discard the product. Keep the event fields only: no remarks, no raw product text.
+**Not covered** (refused until ruled on): `aviationweather.gov/data/cache/metars.cache.csv.gz` holds non-US stations, which are HOLD. Use `/api/data/metar?ids=` with US stations instead. An individual `api.weather.gov/products/{id}` fetch is allowed only as `{"url": ".../products/<uuid>", "parent": "https://api.weather.gov/products/types/LSR..."}`, plus `"parent_file"` (the listing as downloaded) and `"parent_sha256"`; the id must be an entry with productCode `LSR` in that listing. After the fetch, `check_nws_product(json, audit_path, expected_id, file_path)` must confirm the id and that `productCode` is `LSR`; otherwise discard the product. Keep the event fields only: no remarks, no raw product text.
 
 - **Denied packages** (healpy, easygems) installed in the running environment refuse every job.
-- **`--strict-env`** (`strict_env=True`) also refuses any installed package that isn't in the register. Use it for anything that might become a product build.
+- **`--strict-env`** (`strict_env=True`) also refuses any installed package that isn't in the register. **Use it for every job:** without it, only the packages a manifest names are checked, not what they pull in (for example pySTEPS pulls in numpy, scipy and xarray). Run jobs in a minimal virtual environment so strict mode passes.
 - **After loading a table:** `check_columns("storm-events", df.columns)` refuses kept narrative columns. Likewise `spc-reports` (Comments) and `nws-lsr` (remarks).
 - **After fetching reissued files (Storm Events):** `preflight.py record --row storm-events --file <path>` logs the name, size and SHA-256.
 

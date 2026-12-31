@@ -123,6 +123,15 @@ def validate_register(reg):
             if "field_regex" in src and not row.get("fields"):
                 raise RegisterError("%s: field_regex needs a fields list" % rid)
     for row in rows:
+        for pin in row.get("git", []):
+            if not re.fullmatch(r"[0-9a-f]{40}", str(pin.get("commit", ""))) or not pin.get("repo"):
+                raise RegisterError("%s: git pins need a repo and a full 40-character lowercase SHA" % row["id"])
+        for t in row.get("sources_tar", []):
+            if not re.fullmatch(r"[0-9a-f]{64}", str(t.get("sha256", ""))):
+                raise RegisterError("%s: tarball pins need a 64-character sha256" % row["id"])
+        for pk in row.get("packages", []):
+            if not pk.get("name") or not pk.get("version"):
+                raise RegisterError("%s: packages need a name and a version" % row["id"])
         for dep in row.get("requires_rows", []):
             if dep not in ids:
                 raise RegisterError("%s requires unknown row %s" % (row["id"], dep))
@@ -183,6 +192,8 @@ def parse_location(loc):
         bad = [k for k in q if k not in S3_QUERY_KEYS]
         if bad:
             raise RegisterError("S3 query keys %s are refused: %s" % (bad, loc))
+        if path != "" and any(k != "versionId" for k in q):
+            raise RegisterError("an object key cannot carry list-request keys: %s" % loc)
         if path == "" and q.get("prefix"):
             if len(q["prefix"]) != 1:
                 raise RegisterError("one prefix per list request: %s" % loc)
@@ -248,8 +259,9 @@ def _station_values(src, path, query):
     return [m.group(1)] if m else None
 
 
-def _listing_ids(path):
-    """Product ids in an api.weather.gov listing JSON (@graph[].id or the tail of @id)."""
+def _listing_ids(path, expected_code="LSR"):
+    """Ids of entries whose productCode is expected_code in an api.weather.gov listing JSON
+    (@graph[].id or the tail of @id). Entries without that productCode are ignored."""
     try:
         with open(path, encoding="utf-8") as f:
             doc = json.load(f)
@@ -258,7 +270,7 @@ def _listing_ids(path):
     ids = set()
     graph = doc.get("@graph") if isinstance(doc, dict) else None
     for it in graph if isinstance(graph, list) else []:
-        if not isinstance(it, dict):
+        if not isinstance(it, dict) or it.get("productCode") != expected_code:
             continue
         if isinstance(it.get("id"), str):
             ids.add(it["id"].lower())
@@ -277,10 +289,11 @@ def evaluate_data_item(loc, reg, ctx):
     preflight. The item's id must appear in the listing's @graph. This stays
     offline (ws12 review v2, item 6).
     """
-    parent = parent_file = None
+    parent = parent_file = parent_sha = None
     if isinstance(loc, dict):
         parent = loc.get("parent")
         parent_file = loc.get("parent_file")
+        parent_sha = str(loc.get("parent_sha256") or "").lower()
         loc = loc.get("url")
     try:
         scheme, auth, path, query = parse_location(loc)
@@ -294,7 +307,12 @@ def evaluate_data_item(loc, reg, ctx):
             if _source_location_matches(src, scheme, auth, path) and _query_matches(src, query):
                 need = src.get("requires_parent")
                 if need:
-                    if not isinstance(parent, str) or not parent_file:
+                    if not isinstance(parent, str) or not parent_file or not re.fullmatch(r"[0-9a-f]{64}", parent_sha):
+                        continue
+                    try:
+                        if file_sha256(parent_file) != parent_sha:
+                            continue  # the listing must be the exact file recorded for it
+                    except OSError:
                         continue
                     pp = evaluate_data_item(parent, reg, ctx)
                     if not (len(pp) == 1 and pp[0]["status"] == "matched" and need in pp[0]["rows"]):
@@ -429,8 +447,8 @@ def evaluate_git(g, reg):
     repo = (g.get("repo") or "").strip().lower()
     commit = (g.get("commit") or "").strip().lower()
     item = "%s@%s" % (repo, commit)
-    if not re.fullmatch(r"[0-9a-f]{7,40}", commit):
-        return {"item": item, "status": "unresolved", "reason": "commit must be a hex SHA"}
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        return {"item": item, "status": "unresolved", "reason": "commit must be a full 40-character hex SHA"}
     pins, hits = [], []
     for row in reg["rows"]:
         for pin in row.get("git", []):
@@ -438,7 +456,7 @@ def evaluate_git(g, reg):
                 continue
             pc = pin["commit"].lower()
             pins.append(pc)
-            if commit == pc or (len(commit) == 40 and commit.startswith(pc)):
+            if commit.startswith(pc):
                 hits.append(row["id"])
     if hits:
         return {"item": item, "status": "matched", "rows": sorted(set(hits))}
@@ -636,20 +654,29 @@ def _append_audit(path, record):
         os.fsync(f.fileno())
 
 
-def check_nws_product(product, audit_path, file_path=None, expected_code="LSR"):
+def check_nws_product(product, audit_path, expected_id, file_path=None, expected_code="LSR",
+                      register_path=DEFAULT_REGISTER):
     """Post-fetch check for an api.weather.gov product fetched by id.
 
-    Always writes an audit record (no audit, no pass). On a mismatch it
-    deletes file_path, if given, and raises Refused.
+    The product must carry the requested id and the expected productCode.
+    Always writes an audit record with the register revision (no audit, no
+    pass). On a mismatch it deletes file_path, if given, and raises Refused.
     """
     if not audit_path:
         raise RegisterError("an audit path is required")
+    if not isinstance(expected_id, str) or not expected_id:
+        raise RegisterError("expected_id (the requested product uuid) is required")
+    reg = load_register(register_path)
     code = product.get("productCode") if isinstance(product, dict) else None
-    ok = code == expected_code
+    pid = product.get("id") if isinstance(product, dict) else None
+    ok = code == expected_code and isinstance(pid, str) and pid.lower() == expected_id.lower()
     rec = {
         "time": _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "post_fetch_check": "nws-product",
-        "product_id": product.get("id") if isinstance(product, dict) else None,
+        "register_revision": reg["revision"],
+        "register_sha256": reg["_sha256"],
+        "product_id": pid,
+        "expected_id": expected_id,
         "productCode": code,
         "expected": expected_code,
         "decision": "ALLOW" if ok else "REFUSE",
@@ -659,7 +686,7 @@ def check_nws_product(product, audit_path, file_path=None, expected_code="LSR"):
         rec["deleted"] = os.path.basename(file_path)
     _append_audit(audit_path, rec)
     if not ok:
-        raise Refused("product is %r, not %s: discarded" % (code, expected_code))
+        raise Refused("product %r is %r, expected %s %s: discarded" % (pid, code, expected_id, expected_code))
     return True
 
 

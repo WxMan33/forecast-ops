@@ -161,39 +161,60 @@ class Ws2Paths(unittest.TestCase):
             json.dump({"@graph": [{"@id": pid, "id": uid, "productCode": "LSR"}]}, f)
         other = os.path.join(d, "other.json")
         with open(other, "w") as f:
-            json.dump({"@graph": [{"id": "11111111-2222-3333-4444-555555555555"}]}, f)
+            json.dump({"@graph": [{"id": "11111111-2222-3333-4444-555555555555", "productCode": "LSR"}]}, f)
+        afdlist = os.path.join(d, "afdlist.json")
+        with open(afdlist, "w") as f:
+            json.dump({"@graph": [{"id": uid, "productCode": "AFD"}]}, f)
+        sha = pf.file_sha256(listing)
         refused(job(data=[pid]))
         refused(job(data=[{"url": pid, "parent": lsr}]))  # parent is only a claim without the listing file
-        refused(job(data=[{"url": pid, "parent": lsr, "parent_file": other}]))  # id not in listing
+        refused(job(data=[{"url": pid, "parent": lsr, "parent_file": other, "parent_sha256": pf.file_sha256(other)}]))  # id not in listing
         refused(job(data=[{"url": pid, "parent": lsr, "parent_file": os.path.join(d, "missing.json")}]))
-        refused(job(data=[{"url": pid, "parent": "https://api.weather.gov/products/types/AFD", "parent_file": listing}]))
-        refused(job(data=[{"url": pid, "parent": lsr + "/../AFD", "parent_file": listing}]))  # v2 item 7
-        refused(job(data=[{"url": pid, "parent": {"url": lsr}, "parent_file": listing}]))
-        refused(job(data=[{"url": pid + "/x", "parent": lsr, "parent_file": listing}]))
+        refused(job(data=[{"url": pid, "parent": "https://api.weather.gov/products/types/AFD", "parent_file": listing, "parent_sha256": sha}]))
+        refused(job(data=[{"url": pid, "parent": lsr + "/../AFD", "parent_file": listing, "parent_sha256": sha}]))  # v2 item 7
+        refused(job(data=[{"url": pid, "parent": {"url": lsr}, "parent_file": listing, "parent_sha256": sha}]))
+        refused(job(data=[{"url": pid + "/x", "parent": lsr, "parent_file": listing, "parent_sha256": sha}]))
         dashes = "https://api.weather.gov/products/" + "-" * 36
         with open(listing.replace("lsr", "dash"), "w") as f:
-            json.dump({"@graph": [{"id": "-" * 36}]}, f)
-        refused(job(data=[{"url": dashes, "parent": lsr, "parent_file": listing.replace("lsr", "dash")}]))
-        self.assertEqual(run(job(data=[{"url": pid, "parent": lsr, "parent_file": listing}]))["decision"], "ALLOW")
+            json.dump({"@graph": [{"id": "-" * 36, "productCode": "LSR"}]}, f)
+        refused(job(data=[{"url": dashes, "parent": lsr, "parent_file": listing.replace("lsr", "dash"),
+                           "parent_sha256": pf.file_sha256(listing.replace("lsr", "dash"))}]))
+        # ws12 v4 follow-ups 1 and 2: listing entry must be LSR; listing bound to its sha256.
+        refused(job(data=[{"url": pid, "parent": lsr, "parent_file": afdlist, "parent_sha256": pf.file_sha256(afdlist)}]))
+        refused(job(data=[{"url": pid, "parent": lsr, "parent_file": listing}]))  # no sha
+        refused(job(data=[{"url": pid, "parent": lsr, "parent_file": listing, "parent_sha256": "0" * 64}]))
+        for weird in (12345, ["x"], {"a": 1}):  # ws12: non-string hash still refused, and audited
+            r = refused(job(data=[{"url": pid, "parent": lsr, "parent_file": listing, "parent_sha256": weird}]))
+            self.assertEqual(r["decision"], "REFUSE")
+        self.assertEqual(run(job(data=[{"url": pid, "parent": lsr, "parent_file": listing, "parent_sha256": sha}]))["decision"], "ALLOW")
 
     def test_nws_product_post_fetch_check(self):
         d = tempfile.mkdtemp()
         audit = os.path.join(d, "a.jsonl")
-        self.assertTrue(pf.check_nws_product({"id": "x", "productCode": "LSR"}, audit))
+        self.assertTrue(pf.check_nws_product({"id": "x", "productCode": "LSR"}, audit, "X"))
         bad = os.path.join(d, "afd.json")
         with open(bad, "w") as f:
             f.write("{}")
         with self.assertRaises(pf.Refused):
-            pf.check_nws_product({"id": "y", "productCode": "AFD"}, audit, file_path=bad)
+            pf.check_nws_product({"id": "y", "productCode": "AFD"}, audit, "y", file_path=bad)
         self.assertFalse(os.path.exists(bad))  # deleted on mismatch
+        wrong = os.path.join(d, "wrong.json")
+        with open(wrong, "w") as f:
+            f.write("{}")
+        with self.assertRaises(pf.Refused):  # LSR, but not the product requested (follow-up 3)
+            pf.check_nws_product({"id": "other", "productCode": "LSR"}, audit, "y", file_path=wrong)
+        self.assertFalse(os.path.exists(wrong))
         with open(audit) as f:
             recs = [json.loads(x) for x in f]
-        self.assertEqual([r["decision"] for r in recs], ["ALLOW", "REFUSE"])
+        self.assertEqual([r["decision"] for r in recs], ["ALLOW", "REFUSE", "REFUSE"])
         self.assertEqual(recs[1]["deleted"], "afd.json")
+        self.assertEqual(recs[0]["register_revision"], REG["revision"])
         with self.assertRaises(pf.RegisterError):
-            pf.check_nws_product({"productCode": "LSR"}, None)
+            pf.check_nws_product({"productCode": "LSR"}, None, "x")
+        with self.assertRaises(pf.RegisterError):
+            pf.check_nws_product({"id": "x", "productCode": "LSR"}, audit, None)
         with self.assertRaises(OSError):
-            pf.check_nws_product({"productCode": "LSR"}, os.path.join(d, "no", "a.jsonl"))
+            pf.check_nws_product({"id": "x", "productCode": "LSR"}, os.path.join(d, "no", "a.jsonl"), "x")
         refused(job(data=["https://noaa-mrms-pds.s3.amazonaws.com/CONUS/NLDN_CG_005min_AvgDensity_00.00/20210501/x.grib2.gz"]))
 
     def test_check_returns_audit_id(self):
@@ -234,6 +255,7 @@ class Ws12Review(unittest.TestCase):
         refused(job(data=["https://noaa-mrms-pds.s3.amazonaws.com/?list-type=2&prefix=CONUS/MESH_00.50/../NLDN_CG_x_00.00/"]))
         refused(job(data=["https://noaa-mrms-pds.s3.amazonaws.com/?list-type=2"]))
         refused(job(data=["https://noaa-rap-pds.s3.amazonaws.com/x?versionId=1"]))
+        refused(job(data=["https://noaa-mrms-pds.s3.amazonaws.com/CONUS/MESH_00.50/20210501/x.grib2.gz?list-type=2"]))
 
     def test_audit_mandatory(self):
         with self.assertRaises(pf.RegisterError):
@@ -295,6 +317,16 @@ class Software(unittest.TestCase):
         refused(job(action="run", packages=["somepkg==1.0"]))
         refused(job(action="run", packages=["metpy"]))
 
+    def test_scientific_stack(self):
+        pk = ["numpy==2.6.0", "scipy==1.18.1", "xarray==2026.12.0", "pandas==3.1.2", "pint==0.26.2",
+              "pooch==1.9.0", "pyproj==3.8.0", "matplotlib==3.11.2", "traitlets==5.16.1", "metpy==1.7.1"]
+        self.assertEqual(run(job(action="run", packages=pk))["decision"], "ALLOW")
+        self.assertEqual(run(job("P", action="run", packages=pk))["decision"], "ALLOW")
+        refused(job(action="run", packages=["xarray==2025.1.0"]))
+        r16 = ["netcdf4==1.7.6", "pillow==13.0.0", "certifi==2026.11.20", "eccodes==2.50.0", "eckitlib==2.5.1.38",
+               "h5py==3.16.0", "numpy==2.3.5", "pytest==9.2.0", "rpds-py==2026.12.2", "typing_extensions==4.16.0"]
+        self.assertEqual(run(job(action="run", packages=r16))["decision"], "ALLOW")
+
     def test_research_only_package_refused_for_product(self):
         self.assertEqual(run(job(action="run", packages=["pysteps==2.1.0"]))["items"][0]["note"],
                          "research only: must not become a product dependency")
@@ -310,7 +342,10 @@ class Software(unittest.TestCase):
     def test_git_pins(self):
         refused(job(action="run", git=[{"repo": "openradar/TINT", "commit": "0000000000000000000000000000000000000000"}]))
         refused(job(action="run", git=[{"repo": "someone/else", "commit": "7b56075a67c2ef3b9938e7ef7207080d828b7f2f"}]))
-        ok = {"repo": "NCAR/lrose-titan", "commit": "d6afd6e9" + "0" * 32}
+        refused(job(action="build", git=[{"repo": "NCAR/lrose-titan", "commit": "d6afd6e9"}]))  # short SHA
+        refused(job(action="build", git=[{"repo": "openradar/TINT", "commit": "7b56075"}]))
+        refused(job(action="build", git=[{"repo": "NCAR/lrose-titan", "commit": "d6afd6e9" + "0" * 32}]))  # prefix only
+        ok = {"repo": "NCAR/lrose-titan", "commit": "d6afd6e9c6f8e59b5adaf316a5cedd6df80566b3"}
         self.assertEqual(run(job(action="build", git=[ok]))["decision"], "ALLOW")
 
     def test_tarballs(self):
@@ -355,6 +390,15 @@ class FailClosed(unittest.TestCase):
             pf.validate_register(bad)
         bad = copy.deepcopy(REG)
         bad["rows"][1]["verdict"] = {"R": "CLEAR", "P": "MAYBE"}
+        with self.assertRaises(pf.RegisterError):
+            pf.validate_register(bad)
+        for c in ("", "d6afd6e9", "Z" * 40):  # ws12 nit: an empty or short pin would match any SHA
+            bad = copy.deepcopy(REG)
+            next(r for r in bad["rows"] if r.get("git"))["git"][0]["commit"] = c
+            with self.assertRaises(pf.RegisterError):
+                pf.validate_register(bad)
+        bad = copy.deepcopy(REG)
+        next(r for r in bad["rows"] if r.get("sources_tar"))["sources_tar"][0]["sha256"] = ""
         with self.assertRaises(pf.RegisterError):
             pf.validate_register(bad)
         bad = copy.deepcopy(REG)
