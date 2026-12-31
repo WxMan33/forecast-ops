@@ -186,7 +186,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
          snowfall, never made from precipitation); each value checked against the module run here on the same files */
       { const WD = require('../assets/winter-commercial-daily.js'), Core = require('../assets/ops-core.js');
         const R = WD.read({ files: [GEFS, ENS], where: AIRPORT, weights: Object.fromEntries(Core.config.winter.models.map((m) => [m.id, m.w])), now: NOW }), s0 = Math.floor(NOW / H) * H;
-        const want = WD.days(R, s0, s0 + 72 * H, 'America/New_York').map((d) => (d.few ? ['too few samples for a low or high'] : [d.lo == null ? '—' : Math.round(d.lo) + '°', d.hi == null ? '—' : Math.round(d.hi) + '°', `${d.used}/${d.total}`]));
+        const want = WD.days(R, s0, s0 + 72 * H, 'America/New_York').map((d) => (d.few ? ['too few samples for a low or high', '—', '—'] : [d.lo == null ? '—' : Math.round(d.lo) + '°', d.hi == null ? '—' : Math.round(d.hi) + '°', `${d.used}/${d.total}`]));
         check(!v.hiddenDaily && v.dailyHead.join('|') === 'Day|Samples|Median low|Median high|Members|NBM 12 h low / high|NBM snow, one model (in)|NBM chance of 1"+ in a 6 h window',
           `airport: the day-by-day card: ensemble temperatures, then NBM snow labelled one model and 6 h window (${v.dailyHead.join(' | ')})`);
         /* NBM's own 12 h low / high (synthetic windows above): the 7 AM-7 PM maximum on Dec 27, the 7 PM-7 AM minimum on the morning
@@ -205,6 +205,9 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
           `airport: no NBM odds in this file, so the chance column is blank, and the note says one model and 6 h window (${v.daily.map((x) => x[x.length - 1]).join(', ')})`);
         check(JSON.stringify(v.daily.map((x) => x.slice(2, x.length - 3))) === JSON.stringify(want) && want.length >= 3, `airport: each day's median low, high and members match the files (${JSON.stringify(v.daily.map((x) => x.slice(2)))} vs ${JSON.stringify(want)})`);
         check(v.daily.some((x) => /\/81$/.test(x[4])) && /all day, every 3 h/.test(v.dailyText), `airport: 31 GEFS + 50 ENS members, 3-hourly samples (${v.daily.map((x) => x[1] + ' ' + x[4]).join('; ')})`);
+        { const vis = await p.evaluate(() => [...document.querySelectorAll('#daily tr')].map((tr) => { let c = 0; const on = [];
+            [...tr.children].forEach((td) => { for (let k = 0; k < td.colSpan; k++) if (!td.hidden) on.push(c + k); c += td.colSpan; }); return on.join(' '); }));
+          check(vis.length > 2 && vis.every((x) => x === vis[0]), `airport: every day-by-day row shows the header's columns under the column pager (${[...new Set(vis)].join(' | ')})`); }
         { const d0 = v.daily[0] || [];
           check(/^only 1 sample \(SAT 10p\)$/.test(d0[1] || '') && d0[2] === 'too few samples for a low or high', `airport: tonight's one sample before midnight is not shown as a low and a high (${d0.join(' | ')})`); }
         check(v.daily.some((x) => x[4] === '80/81'), `airport: the ENS member with a missing 06Z value is left out of that day, never filled (${v.daily.map((x) => x[4]).join(', ')})`);
@@ -331,7 +334,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
     { const { ctx, p } = await open(browser, base, AIRPORT, { win: 168, files: { ...FILES, ens: ENS6 } }), v = await read(p);
       const WD = require('../assets/winter-commercial-daily.js'), Core = require('../assets/ops-core.js'), s0 = Math.floor(NOW / H) * H;
       const R = WD.read({ files: [GEFS, ENS6], where: AIRPORT, weights: Object.fromEntries(Core.config.winter.models.map((m) => [m.id, m.w])), now: NOW });
-      const want = WD.days(R, s0, s0 + 168 * H, 'America/New_York').map((d) => (d.few ? ['too few samples for a low or high'] : [d.lo == null ? '—' : Math.round(d.lo) + '°', d.hi == null ? '—' : Math.round(d.hi) + '°', `${d.used}/${d.total}`]));
+      const want = WD.days(R, s0, s0 + 168 * H, 'America/New_York').map((d) => (d.few ? ['too few samples for a low or high', '—', '—'] : [d.lo == null ? '—' : Math.round(d.lo) + '°', d.hi == null ? '—' : Math.round(d.hi) + '°', `${d.used}/${d.total}`]));
       const S = WD.series(R, s0, s0 + 168 * H), late = S.filter((x) => x.ms - Date.parse(ENS6.cycle) > 144 * H);
       check(v.daily.length >= 7 && JSON.stringify(v.daily.map((x) => x.slice(2, x.length - 3))) === JSON.stringify(want) && !v.daily.some((x) => /^(31|50)\/81$/.test(x[4] || '')),
         `7 days: ECMWF ENS stays in every day, values match the module (${v.daily.map((x) => x[4] || x[2]).join(', ')})`);

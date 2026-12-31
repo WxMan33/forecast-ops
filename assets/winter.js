@@ -630,7 +630,7 @@
     const days = have ? WD.days(R, s, e, tz) : [], deg = (v, c) => (v == null ? "—" : `<span class="${c}">${Math.round(v)}°</span>`);
     const tempNote = have ? `${esc(WD.SUB.daily)} Members: ${used}${notUsed ? ` · not used: ${notUsed}` : ""}.` : `Ensemble temperatures aren't available here (${notUsed || "no ensemble point file"}). Not in our data for this location.`;
     const tempCells = (d) => !have ? `<td class="num msg" colspan="4">—</td>` : !d ? `<td class="num msg" colspan="4">no ensemble values for this day</td>` :
-      `<td class="num">${esc(WD.samples(d, when))}</td>` + (d.few ? `<td class="num msg" colspan="3">too few samples for a low or high</td>` :
+      `<td class="num">${esc(WD.samples(d, when))}</td>` + (d.few ? `<td class="num msg">too few samples for a low or high</td><td class="num msg">—</td><td class="num msg">—</td>` : /* one cell per column (no colspan), so table-pages.js pages this row with the rest */
         `<td class="num">${deg(d.lo, "lo")}</td><td class="num">${deg(d.hi, "hi")}</td><td class="num" title="${d.gaps ? `${d.gaps} members with a missing value that day left out` : "every member complete"}">${d.used}/${d.total}</td>`);
     /* NBM's own 12 h low and high, beside the ensemble medians, never mixed into them */
     const nbmT = r.used.nbm ? WD.nbmTemps({ bounds: WD.dayBounds(s, e, tz), hi: (r.used.nbm.pay.fields.temperature_2m_max || {}).intervals, lo: (r.used.nbm.pay.fields.temperature_2m_min || {}).intervals, tz }) : null;
