@@ -174,8 +174,8 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
            it ends (Dec 28); no other day gets either, and the caption names the windows in local time */
         check(JSON.stringify(v.nbmT) === JSON.stringify(['— / —', '— / 36°', '25° / —', '— / —']),
           `airport: NBM's 12 h high on its own day and its low on the morning it ends, nothing else filled (${v.nbmT.join(', ')})`);
-        check(/NOAA NBM's own 12-hour minimum \(7 PM to 7 AM, so the low shown on a day began the evening before\) and maximum \(7 AM to 7 PM\)/.test(v.dailyCap) && /not the official forecast/.test(v.dailyCap),
-          `airport: the caption names NBM's own 12 h windows and says model guidance (${(v.dailyCap.match(/NBM low \/ high:[^.]*/) || [''])[0].slice(0, 120)})`);
+        check(v.dailyCap.includes('NBM overnight low (7 PM–7 AM) and daytime high (7 AM–7 PM). Model guidance, not the official forecast.'),
+          `airport: the caption is Brad's NBM low / high wording, with NBM's windows (${(v.dailyCap.match(/NBM overnight[^.]*\.[^.]*\./) || [''])[0]})`);
         /* NBM snow by day against a sum taken straight from the raw file: whole intervals inside the day, and a range when
            midnight splits a 6-hour window; no chance column value without NBM odds in the file */
         const fmt = (x) => (x < 0.05 ? (x > 0 ? 'T' : '0') : x.toFixed(1));

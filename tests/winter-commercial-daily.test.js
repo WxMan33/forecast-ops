@@ -199,8 +199,8 @@ t("NBM 12 h low / high: the high on its own day, the low on the morning it ends,
   A.ok(tk.every((x) => !x.hi), "a maximum window across local midnight is shown on no day");
   /* a null value is not a temperature */
   A.equal(WD.nbmTempCell(WD.nbmTemps({ bounds: b, hi: [w(12, 24, null)], lo: [], tz: TZ })[0]), "— / —");
-  A.match(WD.nbmTempSub(TZ), /minimum \(7 PM to 7 AM, so the low shown on a day began the evening before\) and maximum \(7 AM to 7 PM\)/);
-  A.match(WD.nbmTempSub("America/Denver"), /5 PM to 5 AM/);
+  A.equal(WD.nbmTempSub(TZ), "NBM overnight low (7 PM–7 AM) and daytime high (7 AM–7 PM). Model guidance, not the official forecast."); // Brad's exact wording
+  A.equal(WD.nbmTempSub("America/Denver"), "NBM overnight low (5 PM–5 AM) and daytime high (5 AM–5 PM). Model guidance, not the official forecast.");
   /* the page wires NBM's own fields, never the ensembles, into the column */
   const src = fs.readFileSync(path.join(__dirname, "..", "assets", "winter.js"), "utf8");
   A.match(src, /hi: \(r\.used\.nbm\.pay\.fields\.temperature_2m_max \|\| \{\}\)\.intervals, lo: \(r\.used\.nbm\.pay\.fields\.temperature_2m_min \|\| \{\}\)\.intervals/);

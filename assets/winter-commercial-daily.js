@@ -171,11 +171,11 @@
   }
   /* the cell: "low° / high°", each "—" when NBM has no such window on that day */
   const nbmTempCell = (x) => (!x ? "—" : `${x.lo ? Math.round(x.lo.v) + "°" : "—"} / ${x.hi ? Math.round(x.hi.v) + "°" : "—"}`);
-  /* the caption, with NBM's windows in the page's time zone */
+  /* the caption, with NBM's windows in the page's time zone (standard time) */
   function nbmTempSub(tz) {
     const h = (iso) => new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric" }).format(new Date(iso)).replace(/\s/g, " ");
     const a = h("2027-01-15T12:00:00Z"), b = h("2027-01-15T00:00:00Z");
-    return `NBM low / high: NOAA NBM's own 12-hour minimum (${b} to ${a}, so the low shown on a day began the evening before) and maximum (${a} to ${b}) 2 m temperature (times in standard time): its true extremes over those hours, not sampled ones. One model, model guidance, not the official forecast; a day shows a value only when NBM's window falls on it.`;
+    return `NBM overnight low (${b}–${a}) and daytime high (${a}–${b}). Model guidance, not the official forecast.`; // Brad's wording (heads-up#84, via ws0)
   }
 
   const SUB = {
