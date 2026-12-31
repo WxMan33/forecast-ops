@@ -4,9 +4,21 @@ import datetime as dt
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools", "winterset"))
-import parse as P  # noqa: E402
-import screen as S  # noqa: E402
+import importlib.util
+
+
+def _load_winterset():
+    """Load tools/winterset as a package by file path, so neither sys.path order nor an installed package of the same name matters (ws12 item 10)."""
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "winterset")
+    spec = importlib.util.spec_from_file_location("winterset", os.path.join(d, "__init__.py"), submodule_search_locations=[d])
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["winterset"] = mod
+    spec.loader.exec_module(mod)
+
+
+_load_winterset()
+from winterset import parse as P  # noqa: E402
+from winterset import screen as S  # noqa: E402
 
 FAILS = []
 
@@ -85,6 +97,32 @@ p = P.parse_pg2("94789KJFK JFK2021020100110511   S     0000    0.01     39997   
 check("pg2: pressures missing -> temperature column ambiguous -> missing", p["tf"] is None and p["fz"] == 39997.0)
 p = P.parse_pg2("94789KJFK JFK2021020100110511   S -   0000    0.01     39997    30.051 30.053 30.047    26   23")
 check("pg2: light intensity token", p["pid"] == "S" and p["intensity"] == "-" and p["tf"] == 26)
+
+# ---- revision 2: parser items 4, 5, 10 ----
+w = P.wx_from_metar("METAR KXYZ 1/2SM OVC002 M03/M04 A3001 RMK AO2 PWINO")
+check("r2 item 4: PWINO in the remarks -> weather unknown", w is None)
+r = P.parse_isd(isd(rest="ADD" + "AU1" + "28002011" + met("METAR KCVG 1/4SM FZFG RMK AO2 PWINO")))
+check("r2 item 4: PWINO with AU groups -> weather unknown", r["wx"] is None)
+r = P.parse_isd(isd(rest="ADD" + "AU1" + "20992011"))
+check("r2 item 4: AU precipitation code 99 (missing) -> unknown", r["wx"] is None)
+r = P.parse_isd(isd(rest="ADD" + "AU1" + "20009011"))
+check("r2 item 4: AU obscuration 9 (missing) -> unknown", r["wx"] is None)
+p = P.parse_pg2("94789KJFK JFK2021020100110511   M     0000    0.00     40012    30.051 30.053 30.047    20   18")
+check("r2 item 5: an undocumented precipitation ID is missing", p["pid"] is None and p["tf"] == 20)
+p = P.parse_pg2("94789KJFK JFK2021020100110511   UP    0000    0.00     40012    30.051 30.053 30.047    20   18")
+check("r2 item 5: only NP, R and S are accepted", p["pid"] is None)
+import tempfile  # noqa: E402
+shadow = tempfile.mkdtemp()
+for nm in ("detect", "parse", "screen", "pipeline", "winterset"):
+    open(os.path.join(shadow, nm + ".py"), "w").write("raise RuntimeError('shadow module used')\n")
+sys.path.insert(0, shadow)
+for k in [k for k in sys.modules if k == "winterset" or k.startswith("winterset.")]:
+    del sys.modules[k]
+_load_winterset()
+from winterset import pipeline as _PL  # noqa: E402
+from winterset import parse as _P  # noqa: E402
+check("r2 item 10: same-named modules first on sys.path are never used", _PL.D.__file__.endswith(os.path.join("winterset", "detect.py")) and _P.__file__.endswith(os.path.join("winterset", "parse.py")))
+sys.path.remove(shadow)
 
 # ---- screens (sections 5, 6, 8) ----
 T0 = dt.datetime(2021, 1, 15, 0, 52, tzinfo=dt.timezone.utc)

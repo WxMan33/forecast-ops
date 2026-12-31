@@ -5,8 +5,20 @@ import math
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools", "winterset"))
-import pipeline as PL  # noqa: E402
+import importlib.util
+
+
+def _load_winterset():
+    """Load tools/winterset as a package by file path, so neither sys.path order nor an installed package of the same name matters (ws12 item 10)."""
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "winterset")
+    spec = importlib.util.spec_from_file_location("winterset", os.path.join(d, "__init__.py"), submodule_search_locations=[d])
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["winterset"] = mod
+    spec.loader.exec_module(mod)
+
+
+_load_winterset()
+from winterset import pipeline as PL  # noqa: E402
 
 FAILS = []
 UTC = dt.timezone.utc
@@ -108,5 +120,42 @@ a, ha = PL.write_output({"b": 1, "a": [1, 2]})
 b, hb = PL.write_output({"a": [1, 2], "b": 1})
 check("output: canonical text and SHA-256 do not depend on key order", a == b and ha == hb and a.endswith("\n") and len(ha) == 64)
 
+# ---- revision 2: pipeline items 2, 3, 7, 9 ----
+check("r2 item 9: USAF ids with letters don't crash, lowest string wins a tie",
+      PL.universe(HDR + row(usaf="A00002", icao="KHHH") + row(usaf="A00001", icao="KHHH"), ok, ok)[0]["usaf"] == "A00001")
+import subprocess  # noqa: E402
+code = ("import sys, importlib.util, os; d=%r; spec=importlib.util.spec_from_file_location('winterset', os.path.join(d,'__init__.py'), submodule_search_locations=[d]);"
+        "m=importlib.util.module_from_spec(spec); sys.modules['winterset']=m; spec.loader.exec_module(m);"
+        "from winterset import pipeline as PL; import datetime as dt;"
+        "print(PL.write_output({'tags': {'a', 'b', 'c', 'dense', 'frontal'}, 't': dt.datetime(2021,1,2,3,4,tzinfo=dt.timezone.utc)})[1])") % os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "winterset")
+hs = {subprocess.run([sys.executable, "-B", "-c", code], env=dict(os.environ, PYTHONHASHSEED=s), capture_output=True, text=True).stdout.strip() for s in ("1", "2", "3")}
+check("r2 item 3: the output hash does not depend on PYTHONHASHSEED", len(hs) == 1 and len(next(iter(hs))) == 64)
+txt, _ = PL.write_output({"t": dt.datetime(2021, 1, 2, 3, 4, tzinfo=UTC), "s": {3, 1, 2}})
+check("r2 item 3: sets as sorted lists, datetimes as ISO Z", '"2021-01-02T03:04:00Z"' in txt and "[\n  1,\n  2,\n  3\n ]" in txt)
+try:
+    PL.write_output({"x": object()})
+    check("r2 item 3: anything else is refused", False)
+except TypeError:
+    check("r2 item 3: anything else is refused", True)
+WR = PL.window_ranges()
+check("r2 item 2: window ranges in minutes, end inclusive to 23:59",
+      WR[0] == (PL.minute_index(dt.datetime(2020, 12, 1, tzinfo=UTC)), PL.minute_index(dt.datetime(2021, 3, 31, 23, 59, tzinfo=UTC))) and len(WR) == 4)
+check("r2 item 2: inside() is true only within one window",
+      PL.inside(PL.minute_index(dt.datetime(2022, 3, 31, 6, tzinfo=UTC)), PL.minute_index(dt.datetime(2022, 3, 31, 23, 59, tzinfo=UTC)))
+      and not PL.inside(PL.minute_index(dt.datetime(2022, 3, 31, 18, tzinfo=UTC)), PL.minute_index(dt.datetime(2022, 4, 1, 6, tzinfo=UTC)))
+      and not PL.inside(PL.minute_index(dt.datetime(2026, 11, 15, 20, tzinfo=UTC)), PL.minute_index(dt.datetime(2026, 11, 16, 8, tzinfo=UTC))))
+pg1m2, repsm2 = month(3.0, 1.0, "D", days=10)
+fp, cp = PL.conversion_pairs(pg1m2, repsm2, per_month=10)
+fp_all, _ = PL.conversion_pairs(pg1m2, repsm2, per_month=1000)
+check("r2 item 7a: the per-month cap takes evenly spaced pairs, not the first ones",
+      len(fp_all) > 10 and fp == [fp_all[round(i * (len(fp_all) - 1) / 9)] for i in range(10)])
+check("r2 item 7a: the spread includes the month's last even-day pair", fp[-1] == fp_all[-1] and fp[0] == fp_all[0])
+calls = []
+orig_cc = PL.D.check_conversion
+PL.D.check_conversion = lambda pairs, fit: (calls.append(pairs), orig_cc(pairs, fit))[1]
+fitn, okn, _ = PL.fit_iterated([night], iterations=2)
+PL.D.check_conversion = orig_cc
+_, cp_final = PL.conversion_pairs(night[0], night[1], k={"D": 1.0, "N": fitn["N"][1]})
+check("r2 item 7b: the check pairs are rebuilt with the final k", calls and calls[-1] == cp_final)
 print("%d failed" % len(FAILS))
 sys.exit(1 if FAILS else 0)

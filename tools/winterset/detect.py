@@ -87,10 +87,10 @@ def check_conversion(pairs, fit):
     pairs: (sigma, regime, metar_miles). Returns (ok, {'all': frac, 'D': frac, 'N': frac})."""
     agree = {"all": [0, 0], "D": [0, 0], "N": [0, 0]}
     for s, r, v in pairs:
-        m = to_miles(s, r, fit)
-        if m is None or v is None:
+        if v is None or s is None or s <= 0:
             continue
-        hit = vis_category(m) == vis_category(v)
+        m = to_miles(s, r, fit)
+        hit = m is not None and vis_category(m) == vis_category(v)  # a regime with pairs but no fit disagrees (ws12 item 8)
         for key in ("all", r):
             agree[key][0] += hit
             agree[key][1] += 1
@@ -108,9 +108,27 @@ def _lt(v, x):
     return v is not None and v < x
 
 
-def fzfg_confirm(minutes, ep_start, ep_end):
+def _le(v, x):
+    return v is not None and v <= x
+
+
+def _ge(v, x):
+    return v is not None and v >= x
+
+
+def _quarter_grade(vals, need):
+    """ws8 ruling (#84): 1/4 SM is not a guaranteed SPECI threshold, but 1/2 SM is (the default lowest approach minimum).
+    From held METAR values: True if >= `need` minutes hold a report <= 1/4 SM; 'unconfirmed' if not but a report <= 1/2 SM is held
+    (visibility may have dipped to 1/4 between reports); False if no report reached 1/2 SM."""
+    if sum(1 for v in vals if _le(v, DENSE_MI)) >= need:
+        return True
+    return "unconfirmed" if any(_le(v, SQ_TO_MI) for v in vals) else False
+
+
+def fzfg_confirm(minutes, ep_start, ep_end, vis_source="sigma"):
     """Rule section 5 confirmation for one screened episode [ep_start, ep_end] (minutes).
-    Returns {'ok': True, onset, end, duration, end_censored, dense, fzra_sensor_drop_hz} or {'ok': False, 'reason'}."""
+    Returns {'ok': True, onset, end, duration, end_censored, dense, fzra_sensor_drop_hz} or {'ok': False, 'reason'}.
+    vis_source 'metar' (held METAR values, rule section 4 fallback): dense is True, 'unconfirmed' or False (ws8 ruling)."""
     if not complete(minutes, ep_start, ep_end, ("vis", "tf", "pid")):
         return {"ok": False, "reason": "incomplete"}
     below = [t for t in range(ep_start, ep_end + 1) if _lt(_get(minutes, t, "vis"), FG_MI)]
@@ -145,7 +163,11 @@ def fzfg_confirm(minutes, ep_start, ep_end):
             clear = 0
     if end is None:
         end = last_below
-    dense = sum(1 for t in range(onset, end + 1) if (_get(minutes, t, "vis") or 99) <= DENSE_MI) >= 30
+    fog_vis = [_get(minutes, t, "vis") for t in range(onset, end + 1)]
+    if vis_source == "metar":
+        dense = _quarter_grade(fog_vis, 30)
+    else:
+        dense = sum(1 for v in fog_vis if _le(v, DENSE_MI)) >= 30
     drop, peak = 0.0, None
     for t in range(ep_start, ep_end + 1):
         f = _get(minutes, t, "fz")
@@ -157,15 +179,16 @@ def fzfg_confirm(minutes, ep_start, ep_end):
             "dense": dense, "fzra_sensor_drop_hz": drop}
 
 
-def sq_confirm(minutes, t_screen, metar_sn_times=()):
+def sq_confirm(minutes, t_screen, metar_sn_times=(), vis_source="sigma"):
     """Rule section 6 confirmation near a screened report at t_screen (minutes).
     Looks for the first minute t1 in [t_screen-60, t_screen+10] with vis <= 1/2 SM and vis >= 3 SM within the 15 minutes before.
-    Returns {'ok': True, event, warning_grade, frontal} or {'ok': False, 'reason'}."""
+    Returns {'ok': True, event, warning_grade, frontal} or {'ok': False, 'reason'}.
+    vis_source 'metar': warning_grade is True, 'unconfirmed' or False (ws8 ruling). Visibility 0 counts as 0, never as clear."""
     t1 = None
     for t in range(t_screen - 60, t_screen + 11):
         v = _get(minutes, t, "vis")
         if v is not None and v <= SQ_TO_MI:
-            if any((_get(minutes, u, "vis") or -1) >= SQ_FROM_MI for u in range(t - 15, t)):
+            if any(_ge(_get(minutes, u, "vis"), SQ_FROM_MI) for u in range(t - 15, t)):
                 t1 = t
                 break
     if t1 is None:
@@ -188,10 +211,11 @@ def sq_confirm(minutes, t_screen, metar_sn_times=()):
         lo = w if lo is None else min(lo, w)
     if not (gust or rise):
         return {"ok": False, "reason": "no_wind"}
-    below1 = sum(1 for u in range(w0, w1 + 1) if (_get(minutes, u, "vis") or 99) < ONE_MI)
+    below1 = sum(1 for u in range(w0, w1 + 1) if _lt(_get(minutes, u, "vis"), ONE_MI))
     if below1 > 60:
         return {"ok": False, "reason": "over_60_min_below_1mi"}
-    warning = any((_get(minutes, u, "vis") or 99) <= DENSE_MI for u in range(t1, t1 + 61))
+    hour_vis = [_get(minutes, u, "vis") for u in range(t1, t1 + 61)]
+    warning = _quarter_grade(hour_vis, 1) if vis_source == "metar" else any(_le(v, DENSE_MI) for v in hour_vis)
     before = [x for x in (_get(minutes, u, "tf") for u in range(t1 - 30, t1 + 1)) if x is not None]
     after = [(u, _get(minutes, u, "tf")) for u in range(t1, t1 + 61) if _get(minutes, u, "tf") is not None]
     frontal = False
@@ -228,17 +252,26 @@ def seeded_order(items, seed, key):
     return out
 
 
-def select(ordered, quotas, kept=None, vetoes=()):
-    """Take cases in order, filling per-class quotas, with veto and separation. Returns (kept, counts)."""
+def _inside(win, windows):
+    return any(a <= win[0] and win[1] <= b for a, b in windows)
+
+
+def select(ordered, quotas, kept=None, vetoes=(), windows=None):
+    """Take cases in order, filling per-class quotas, with window, veto and separation checks. Returns (kept, counts).
+    windows: [(start, end)] minutes, inclusive; each case then needs 'win' = (start, end) of its read window, entirely inside one
+    rule window (section 1; ws12 item 2). Windows and vetoes are checked before the quota so their counts are complete."""
     kept = list(kept or [])
-    counts = {"vetoed": 0, "separation": 0, "quota_full": 0}
+    counts = {"outside_windows": 0, "vetoed": 0, "separation": 0, "quota_full": 0}
     have = {c: sum(1 for k in kept if k["cls"] == c) for c in quotas}
     for c in ordered:
-        if have.get(c["cls"], 0) >= quotas.get(c["cls"], 0):
-            counts["quota_full"] += 1
+        if windows is not None and not _inside(c["win"], windows):
+            counts["outside_windows"] += 1
             continue
         if vetoed(c, vetoes):
             counts["vetoed"] += 1
+            continue
+        if have.get(c["cls"], 0) >= quotas.get(c["cls"], 0):
+            counts["quota_full"] += 1
             continue
         if not separated(c, kept):
             counts["separation"] += 1

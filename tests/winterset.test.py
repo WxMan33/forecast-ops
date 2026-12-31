@@ -3,8 +3,20 @@ No data is read. Each test names the rule element that it would catch if removed
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools", "winterset"))
-import detect as D  # noqa: E402
+import importlib.util
+
+
+def _load_winterset():
+    """Load tools/winterset as a package by file path, so neither sys.path order nor an installed package of the same name matters (ws12 item 10)."""
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "winterset")
+    spec = importlib.util.spec_from_file_location("winterset", os.path.join(d, "__init__.py"), submodule_search_locations=[d])
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["winterset"] = mod
+    spec.loader.exec_module(mod)
+
+
+_load_winterset()
+from winterset import detect as D  # noqa: E402
 
 FAILS = []
 
@@ -186,6 +198,51 @@ check("clusters: folds by cluster id mod 5", cs[0]["split"] == "fold0")
 cs = [{"t": i * 100 * H, "ll": (40.0, -100.0)} for i in range(7)]
 D.clusters(cs)
 check("clusters: ids by time give folds 0..4 then wrap", [c["split"] for c in cs] == ["fold0", "fold1", "fold2", "fold3", "fold4", "fold0", "fold1"])
+
+
+# ---- revision 2 (ws12 review 8260115457; ws8 rulings) ----
+m = squall(vis_low=0.0, low_for=70)
+r = D.sq_confirm(m, 305)
+check("r2 item 1: 70 minutes at 0.0 SM is not a squall (0 is not clear)", not r["ok"] and r["reason"] == "over_60_min_below_1mi")
+r = D.sq_confirm(squall(vis_low=0.0, low_for=30), 305)
+check("r2 item 1: 0.0 SM is warning grade", r["ok"] and r["warning_grade"] is True)
+r = D.fzfg_confirm(fog_night(vis_fog=0.0), 100, 320)
+check("r2 item 1: 0.0 SM fog is dense", r["ok"] and r["dense"] is True)
+r = D.sq_confirm(squall(vis_low=0.5), 305, vis_source="metar")
+check("r2 ws8: from held METAR values, no report at <= 1/4 -> warning grade 'unconfirmed'", r["ok"] and r["warning_grade"] == "unconfirmed")
+r = D.sq_confirm(squall(vis_low=0.25), 305, vis_source="metar")
+check("r2 ws8: a held report at <= 1/4 confirms warning grade", r["ok"] and r["warning_grade"] is True)
+r = D.fzfg_confirm(fog_night(vis_fog=0.5), 100, 320, vis_source="metar")
+check("r2 ws8: METAR mode, no report at <= 1/4 -> dense 'unconfirmed'", r["ok"] and r["dense"] == "unconfirmed")
+m = squall()
+for u in range(280, 291):
+    m[u]["vis"] = 3.0
+check("r2 boundary: a drop from exactly 3 SM counts", D.sq_confirm(m, 305)["ok"])
+
+
+def fog_mix(n_quarter, base=0.5):
+    m = fog_night(vis_fog=base)
+    for u in range(120, 120 + n_quarter):
+        m[u]["vis"] = 0.25
+    return m
+
+
+check("r2 boundary: dense needs 30 minutes at <= 1/4 (29 no, 30 yes)",
+      D.fzfg_confirm(fog_mix(29), 100, 320)["dense"] is False and D.fzfg_confirm(fog_mix(30), 100, 320)["dense"] is True)
+check("r2 ws8 boundary: METAR mode, 30 held minutes at <= 1/4 -> dense, 29 -> unconfirmed",
+      D.fzfg_confirm(fog_mix(30), 100, 320, vis_source="metar")["dense"] is True
+      and D.fzfg_confirm(fog_mix(29), 100, 320, vis_source="metar")["dense"] == "unconfirmed")
+check("r2 ws8: METAR mode, fog held at 0.6 SM never reached 1/2 -> not dense (False, not unconfirmed)",
+      D.fzfg_confirm(fog_night(vis_fog=0.6), 100, 320, vis_source="metar")["dense"] is False)
+ok, frac = D.check_conversion([(1.0, "D", 3.0), (1.0, "N", 6.0)], {"D": (3.0, 1.0)})
+check("r2 item 8: a regime with check pairs but no fit fails", not ok)
+win = [(0, 1000)]
+cs = [{"t": 500, "ll": (40.0, -100.0), "cls": "sq", "win": (400, 600)}, {"t": 5000, "ll": (30.0, -80.0), "cls": "sq", "win": (900, 1100)}]
+kept, counts = D.select(cs, {"sq": 5}, windows=win)
+check("r2 item 2: a case window reaching past a rule window is dropped and counted", len(kept) == 1 and counts["outside_windows"] == 1)
+cs = [{"t": 0, "ll": (40.0, -100.0), "cls": "sq"}, {"t": 0, "ll": (40.0, -100.0), "cls": "sq"}]
+kept, counts = D.select(cs, {"sq": 1}, kept=[{"t": 99999, "ll": (30.0, -80.0), "cls": "sq"}], vetoes=[{"t": 0, "ll": (40.0, -100.0)}])
+check("r2 item 11: vetoes are counted before the quota", counts["vetoed"] == 2 and counts["quota_full"] == 0)
 
 print("%d failed" % len(FAILS))
 sys.exit(1 if FAILS else 0)

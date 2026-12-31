@@ -36,7 +36,7 @@ def wx_from_au(add):
         return None
     wx = _wx_empty()
     for inten, desc, prec, obsc, _other, _comb, qc in groups:
-        if qc in BAD_QC:
+        if qc in BAD_QC or prec == "99" or obsc == "9":  # 99 / 9 = missing, never "none" (ws12 item 4)
             return None
         if inten == "4":
             continue
@@ -59,6 +59,8 @@ def wx_from_au(add):
 def wx_from_metar(text):
     """Present weather from the original METAR/SPECI text (body before RMK). Returns None for empty text."""
     if not text or not text.strip():
+        return None
+    if re.search(r"\bPWINO\b", text):  # present-weather sensor out: a "no weather" can't be supported (ws12 item 4, ws8 ruling)
         return None
     body = text.split(" RMK")[0].split()
     wx = _wx_empty()
@@ -104,6 +106,10 @@ def parse_isd(line):
     if "EQD" in rem:
         rem = rem.split("EQD", 1)[0]
     wx = wx_from_au(add) if add.startswith("ADD") else None
+    if re.search(r"\bPWINO\b", rem):
+        return {"usaf": line[4:10], "wban": line[10:15], "time": t, "rtype": rtype,
+                "lat": _num(line[28:34], 1000.0, missing="99999"), "lon": _num(line[34:41], 1000.0, missing="999999"),
+                "vis_m": vis, "t_c": tc, "td_c": td, "wx": None}
     if wx is None:
         m = re.search(r"MET(\d{3})", rem)
         if m:
@@ -166,7 +172,7 @@ def parse_pg2(line):
     out = {"icao": m.group(2), "time": _utc_from_header(m), "pid": None, "intensity": None, "fz": None, "tf": None, "tdf": None}
     i = 0
     if toks and re.fullmatch(r"[A-Z]{1,2}", toks[0]):
-        out["pid"] = toks[0]
+        out["pid"] = toks[0] if toks[0] in ("NP", "R", "S") else None  # only the documented IDs (DSI 6406); others are missing
         i = 1
         if len(toks) > 1 and toks[1] in ("-", "+"):
             out["intensity"] = toks[1]

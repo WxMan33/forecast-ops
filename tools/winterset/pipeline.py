@@ -9,7 +9,7 @@ import json
 import random
 import re
 
-import detect as D
+from . import detect as D
 
 UTC = dt.timezone.utc
 CONUS = {"AL", "AZ", "AR", "CA", "CO", "CT", "DE", "DC", "FL", "GA", "ID", "IL", "IN", "IA", "KS", "KY", "LA", "ME", "MD",
@@ -47,7 +47,7 @@ def universe(history_csv_text, icaos_2021, icaos_2026):
         st = {"icao": icao, "usaf": row["USAF"].strip(), "wban": row["WBAN"].strip(), "lat": lat, "lon": lon,
               "elev": float(row["ELEV(M)"]) if row.get("ELEV(M)", "").strip() not in ("", "-999.0", "-999.9") else None, "end": end}
         old = best.get(icao)
-        if old is None or (end, -int(st["usaf"] or 0)) > (old["end"], -int(old["usaf"] or 0)):
+        if old is None or end > old["end"] or (end == old["end"] and st["usaf"].zfill(6) < old["usaf"].zfill(6)):  # USAF as strings (item 9)
             best[icao] = st
     return [dict((k, v) for k, v in best[i].items() if k != "end") for i in sorted(best)]
 
@@ -62,6 +62,17 @@ def window_hours():
             out.append(t)
             t += dt.timedelta(hours=1)
     return out
+
+
+def window_ranges():
+    """The rule windows as inclusive minute ranges [(start, end)], end at 23:59 of the last day."""
+    return [(minute_index(dt.datetime.fromisoformat(a).replace(tzinfo=UTC)),
+             minute_index(dt.datetime.fromisoformat(b).replace(tzinfo=UTC) + dt.timedelta(hours=23, minutes=59))) for a, b in WINDOWS]
+
+
+def inside(start, end):
+    """True if the read window [start, end] (minutes) lies entirely inside one rule window (section 1; ws12 item 2)."""
+    return any(a <= start and end <= b for a, b in window_ranges())
 
 
 def walk_order(stations, hours, seed=20261231 + 1):
@@ -133,10 +144,13 @@ def conversion_pairs(pg1, reports, k=None, per_month=50):
         s_eff = (sum(v ** kk for v in vals) / len(vals)) ** (1.0 / kk)
         miles = r["vis_m"] / 1609.344
         if r["time"].day % 2 == 0:
-            if miles < 9.99 and len(fit_p) < per_month:
+            if miles < 9.99:
                 fit_p.append((s_eff, reg, miles))
         else:
             chk_p.append((s_eff, reg, miles))
+    if len(fit_p) > per_month:  # spread the cap evenly over the month, first and last kept (ws12 item 7a)
+        n = len(fit_p)
+        fit_p = [fit_p[round(i * (n - 1) / (per_month - 1))] for i in range(per_month)] if per_month > 1 else fit_p[:per_month]
     return fit_p, chk_p
 
 
@@ -153,11 +167,23 @@ def fit_iterated(month_inputs, iterations=5):
             cp += c
         fit = D.fit_conversion(fp)
         k = {reg: (fit[reg][1] if reg in fit and fit[reg][1] > 0 else 1.0) for reg in ("D", "N")}
+    cp = [c for pg1, reps in month_inputs for c in conversion_pairs(pg1, reps, k=k)[1]]  # check pairs with the final k (item 7b)
     ok, frac = D.check_conversion(cp, fit)
     return fit, ok, frac
 
 
+def _encode(o):
+    """Sets as sorted lists, UTC datetimes as ISO ...Z; anything else is refused (ws12 item 3: no hash-seed dependence)."""
+    if isinstance(o, (set, frozenset)):
+        return sorted(o)
+    if isinstance(o, dt.datetime):
+        if o.utcoffset() is None:
+            raise TypeError("naive datetime in output")
+        return o.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    raise TypeError("not serialisable: %r" % type(o).__name__)
+
+
 def write_output(obj):
     """Canonical JSON (sorted keys, UTF-8, LF) and its SHA-256."""
-    text = json.dumps(obj, sort_keys=True, indent=1, ensure_ascii=False, default=str) + "\n"
+    text = json.dumps(obj, sort_keys=True, indent=1, ensure_ascii=False, default=_encode) + "\n"
     return text, hashlib.sha256(text.encode("utf-8")).hexdigest()
