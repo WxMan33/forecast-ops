@@ -326,6 +326,10 @@ class Software(unittest.TestCase):
         r16 = ["netcdf4==1.7.6", "pillow==13.0.0", "certifi==2026.11.20", "eccodes==2.50.0", "eckitlib==2.5.1.38",
                "h5py==3.16.0", "numpy==2.3.5", "pytest==9.2.0", "rpds-py==2026.12.2", "typing_extensions==4.16.0"]
         self.assertEqual(run(job(action="run", packages=r16))["decision"], "ALLOW")
+        r17 = ["dask==2026.11.0", "distributed==2026.11.0", "scikit-learn==1.10.0", "pyarrow==27.0.0",
+               "healpix==2025.1", "attrs==26.2.0", "entrypoints==0.4.2", "open-radar-data==0.9.0", "zarr==3.5.0"]
+        self.assertEqual(run(job(action="run", packages=r17))["decision"], "ALLOW")
+        self.assertEqual(refused(job(action="run", packages=["arm-pyart==2.3.0"]))["items"][0]["status"], "absent")
 
     def test_research_only_package_refused_for_product(self):
         self.assertEqual(run(job(action="run", packages=["pysteps==2.1.0"]))["items"][0]["note"],
