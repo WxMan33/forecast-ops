@@ -406,6 +406,8 @@ table.daily td.num .rng { font-size: 10.5px; margin-left: 2px; }
    on a laptop), so the table never grows past its box */
 table.daily td.num:has(> .rng) { white-space: normal; }
 table.daily td.num .rng { white-space: nowrap; }
+/* a partial day's "n/a · ends 11 PM" note: one line where the table has room, wrapping on phones (below) so it never widens two columns past a 360 px screen */
+table.daily .acc-gap { white-space: nowrap; }
 table.daily th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
 table.daily td.day { white-space: nowrap; font-size: 12px; }
 table.daily .thd { all: unset; cursor: help; display: inline-block; border-bottom: 1px dotted var(--faint); font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; }
@@ -425,6 +427,9 @@ table.daily tr.detrow td { white-space: normal; text-align: left; background: va
   table.daily th, table.daily td { padding: 6px 4px; }
   table.daily td.num .rng { display: block; margin-left: 0; } /* phones: the spread under its value, no wider columns */
 }
+/* phones of 375 px and narrower (the table's box 320 px or less): a partial day's note may wrap, so it never widens two
+   columns past the screen; at 390 px it stays on one line and the rows stay dense */
+@container (max-width: 320px) { table.daily .acc-gap { white-space: normal; } }
 /* the smallest phones (320 px): the daily table must fit its card. The day name may sit above its date
    ("WED" over "DEC 23", never "DEC" over "23"), flags get a smaller floor, and the card gives back some side padding.
    285 px: a 320 px screen gives the table about 270 px; a 360 px screen about 298 px, which keeps its one-line flags. */
