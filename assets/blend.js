@@ -206,7 +206,6 @@
     const got = PS.assemble(res, { files, RF, where, params: SPEC.params });
     res.commercialSources = got;
     res.horizon = gridOk ? PS.horizon(R.filter((r) => got.used.some((u) => u.id === r.id)), grid.ms[grid.ms.length - 1], res.ms[res.ms.length - 1]) : null;
-    O.creditEcmwf(got.used.some((u) => /^ecmwf_/.test(u.id)));
     SOURCES.forEach((m) => picker.setStatus(m.id, res.models[m.id] ? "ok" : "none"));
     picker.redraw();
     data = res;
@@ -222,6 +221,9 @@
     data.broadcast = window.BroadcastPoP.fromFiles(where, { gefs: byFile.gefs, ens: byFile.ens });
     data.broadcast.tz = data.tz;
     if (data.broadcast.missing.some((m) => m.why !== "no site within 3 km")) got.missing.push(...data.broadcast.missing);
+    /* ECMWF's credit while any ECMWF value is on screen: a blended ECMWF file, or the ECMWF ENS behind Broadcast PoP, which
+       accepts its file on its own age rule and can show ENS when the blend does not use it */
+    O.creditEcmwf(got.used.some((u) => /^ecmwf_/.test(u.id)) || (data.broadcast.systems || []).some((s) => s.source === "ecmwf_ens"));
     data.viewedAt = Date.now();
     data.nwsAxis = nwOk ? N.onAxis(nws, data.ms) : null;
     O.dataStatus([...(res.problems || []), ...got.missing.map((m) => `${m.name}: ${m.why}`)], data.tz);

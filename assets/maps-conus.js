@@ -649,7 +649,8 @@
       center: hasView ? [view[1], view[0]] : [-97.5, 38.6], zoom: hasView ? view[2] : PHONE() ? 2.6 : 3.7, minZoom: 1.5, maxZoom: 10.5, attributionControl: false, dragRotate: false, pitchWithRotate: false, renderWorldCopies: false,
       maxBounds: [[-175, -5], [-25, 72]] });
     map.touchZoomRotate.disableRotation(); map.addControl(new ML.NavigationControl({ showCompass: false }), "bottom-right");
-    map.addControl(new ML.AttributionControl({ compact: true, customAttribution: `Data: ${M.credit} · Forecast Ops output · US Census (us-atlas) · Natural Earth · GeoNames (CC BY 4.0)` }), "bottom-right");
+    /* ECMWF's credit stays on screen while its layer is shown: a compact control folds to an (i) after the first pan (ws11) */
+    map.addControl(new ML.AttributionControl({ compact: M.key !== "ecmwf", customAttribution: `Data: ${M.credit} · Forecast Ops output · US Census (us-atlas) · Natural Earth · GeoNames (CC BY 4.0)` }), "bottom-right");
     st.map = map;
     return new Promise((res) => map.on("load", () => {
       Object.entries(base.layers).forEach(([k, v]) => {

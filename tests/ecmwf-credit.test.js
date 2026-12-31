@@ -62,4 +62,10 @@ for (const p of ecPages) {
 { const be = read("assets/beta-event.js"), pr = read("assets/event-briefing-ui.js");
   ok(/noaa\.licenceHtml/.test(be) && /window\.OpsData\.ecmwfTermsHtml\(\)/.test(be) && /window\.OpsData\.ECMWF_TERMS/.test(be), "Event Manager footer and image use the shared credit and terms");
   ok(/window\.OpsData\.ECMWF_TERMS/.test(pr) && /data-ecmwf-terms/.test(pr), "the printout prints ECMWF's full terms"); }
+/* Model Maps: the ECMWF layer's attribution never folds away (MapLibre's compact control collapses after a pan) */
+{ const m = read("assets/maps-conus.js"), c = (m.match(/AttributionControl\(\{\s*compact:\s*([^,]+),/) || [])[1] || "";
+  ok(/M\.key\s*!==\s*"ecmwf"/.test(c), `maps-conus.js keeps the attribution expanded for ECMWF: compact ${c}`); }
+/* the Blend turns the credit on for Broadcast PoP's ECMWF ENS too, not only for blended ECMWF files */
+{ const b = read("assets/blend.js"), call = (b.match(/O\.creditEcmwf\(([^;]*)\);/) || [])[1] || "";
+  ok(/ecmwf_/.test(call) && /broadcast\.systems/.test(call) && /ecmwf_ens/.test(call), `blend.js credits ECMWF for blended files and for Broadcast PoP's ENS: ${call}`); }
 console.log(`ok - ${n} ECMWF credit checks passed (ECMWF's service wording, one copy in ops-data.js, on every ECMWF page)`);
