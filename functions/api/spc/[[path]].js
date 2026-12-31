@@ -4,13 +4,25 @@
      GET /api/spc/reports/yesterday    -> https://www.spc.noaa.gov/climo/reports/yesterday_filtered.csv
    Nothing else is forwarded (404). Freshness: cached 2 minutes; every answer carries X-Upstream-Fetched-At (a cache hit keeps the
    original time). Failures are never cached: an upstream error, timeout or a body that is not SPC's report CSV returns 502 with a
-   JSON reason. */
+   JSON reason.
+   Licence register (ws11): SPC's Comments column is HOLD for product use, relaying included. Each report line leaves here as its
+   first seven columns (time, magnitude, location, county, state, lat, lon) plus only the trailing office id, e.g. "(ILN)"; the
+   remark text is never cached or answered. Section headers pass unchanged. The browser parser drops the column too. */
 export const USER_AGENT = "(forecast-ops, github.com/WxMan33/forecast-ops)";
 const SPC = "https://www.spc.noaa.gov";
 const ORIGINS = [/^https:\/\/wxman33\.github\.io$/, /^https:\/\/([a-z0-9-]+\.)?forecast-ops-beta\.pages\.dev$/, /^https:\/\/raw\.githack\.com$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 const TTL_MS = 120e3, memory = new Map();
 const EXPOSE = "X-Upstream-Fetched-At, X-Upstream-Status, X-Forecast-Ops-Cache, X-Upstream-User-Agent";
 function cors(request) { const o = request.headers.get("Origin"); return o && ORIGINS.some((r) => r.test(o)) ? { "Access-Control-Allow-Origin": o, Vary: "Origin" } : { Vary: "Origin" }; }
+/* one report line -> its seven event columns and only the office id from Comments ("" when there is none); headers and blank
+   lines unchanged */
+export function stripComments(csv) {
+  return csv.split(/\r?\n/).map((line) => {
+    if (!line.trim() || /^Time,/.test(line)) return line;
+    const f = line.split(","), office = (/\(([A-Z]{3})\)\s*$/.exec(f.slice(7).join(",").trim()) || [])[1];
+    return [...f.slice(0, 7), ...(f.length > 7 || office ? [office ? "(" + office + ")" : ""] : [])].join(",");
+  }).join("\n");
+}
 const json = (status, obj, head) => new Response(JSON.stringify(obj), { status, headers: { ...head, "Content-Type": "application/json" } });
 
 export async function handle(request, env = {}) {
@@ -29,7 +41,7 @@ export async function handle(request, env = {}) {
     finally { clearTimeout(timer); }
     if (!res.ok) return json(502, { error: "SPC answered HTTP " + res.status }, { ...head, "X-Upstream-Status": String(res.status) });
     if (!/^Time,(F_Scale|Speed|Size),/.test(body.trim())) return json(502, { error: "SPC answer was not the storm report CSV" }, head);
-    rec = { body, at: now }; memory.set(key, rec);
+    rec = { body: stripComments(body), at: now }; memory.set(key, rec);
   }
   return new Response(rec.body, { status: 200, headers: { ...head, "Content-Type": "text/csv; charset=utf-8", "X-Upstream-Fetched-At": new Date(rec.at).toISOString(), "X-Forecast-Ops-Cache": cache, "X-Upstream-User-Agent": USER_AGENT } });
 }

@@ -166,4 +166,25 @@ await ok("SPC: only today's and yesterday's filtered storm reports; identifying 
   answer = () => new Response(csv, { status: 200 }); const r4 = await get(spcf, "/api/spc/reports/yesterday"); assert.strictEqual(r4.status, 200); // the failure was not cached
   answer = () => new Response("x", { status: 503 }); clock += 300e3; const r5 = await get(spcf, "/api/spc/reports/today"); assert.strictEqual(r5.status, 502);
 });
+await ok("SPC: the forwarder strips each report's Comments before answering (licence register: HOLD, relaying included), keeping the office id \"(PHI)\" and every other column unchanged", async () => {
+  /* SPC's real filtered reports for Nov 12, 2026 (the parser test's fixture): remark text must not leave the forwarder */
+  const raw = fs.readFileSync(path.join(ROOT, "tests/fixtures/threats/spc-reports-261112-filtered.csv"), "utf8");
+  globalThis.fetch = async (url) => new Response(raw, { status: 200 }); clock += 600e3; // past the 2-minute cache
+  const r = await get(spcf, "/api/spc/reports/yesterday"); assert.strictEqual(r.status, 200); const out = await r.text();
+  assert.ok(/On the afternoon of November 12th/.test(raw), "the fixture carries remark text");
+  assert.ok(!/On the afternoon|EF-1 tornado|tornado touched down/i.test(out), "no remark text in the forwarder's answer");
+  const a = raw.split(/\r?\n/).filter((l) => l.trim()), b = out.split(/\r?\n/).filter((l) => l.trim());
+  assert.strictEqual(b.length, a.length, "one line out for each line in");
+  a.forEach((l, i) => {
+    if (/^Time,/.test(l)) return assert.strictEqual(b[i], l, "section headers unchanged");
+    const f = l.split(","), g = b[i].split(","), office = (/\(([A-Z]{3})\)\s*$/.exec(f.slice(7).join(",").trim()) || [])[1];
+    assert.deepStrictEqual(g.slice(0, 7), f.slice(0, 7), "time, magnitude, location, county, state, lat and lon unchanged");
+    assert.strictEqual(g.length, 8, "one Comments column left: " + b[i]); assert.strictEqual(g[7], office ? "(" + office + ")" : "", "only the office id: " + b[i]);
+  });
+  assert.ok(/,\(PHI\)$/m.test(out), "the Delaware tornado keeps (PHI)");
+  /* the browser parser reads the stripped answer exactly as before, office included */
+  const P = (await import("node:module")).createRequire(import.meta.url)(path.join(ROOT, "assets/threats-feeds.js"));
+  const pr = P.parseStormReports(out, "2026-11-12"), pa = P.parseStormReports(raw, "2026-11-12");
+  assert.deepStrictEqual(pr, pa, "the parsed reports are identical from the stripped answer");
+});
 console.log(n + " passed");
