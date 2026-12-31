@@ -1,7 +1,7 @@
 {
   "schema": "licence-register/1",
-  "revision": "r17",
-  "updated": "2026-12-31T20:30Z",
+  "revision": "r18",
+  "updated": "2026-12-31T21:00Z",
   "human_register": "https://github.com/WxMan33/heads-up/issues/84#issuecomment-8257418735",
   "owner": "ws11 (with ws2 for data and ws9)",
   "rules": [
@@ -10,6 +10,356 @@
     "P CLEAR means only that the licence permits it; product use still needs Brad.",
     "commercial_path: viable = P CLEAR; conditional = P HOLD with a known path (compliance step, credit, review); none = no path; unknown = not assessed. Only viable rows may become product dependencies.",
     "This file and the human register must agree. Change both in the same revision."
+  ],
+  "product_hosts_note": "Record only: hosts the first-party pages and the API use, with product verdicts (C3, #84 8259788243). The preflight never matches these; research jobs still need a row in rows.",
+  "product_hosts": [
+    {
+      "id": "page-nws-api",
+      "hosts": [
+        "api.weather.gov"
+      ],
+      "used_by": [
+        "Blend",
+        "Winter",
+        "Home",
+        "API"
+      ],
+      "terms": "weather.gov/disclaimer; API doc: 'intended to be open data, free to use for any purpose'",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "No implied NOAA/NWS endorsement; never present modified content as official; copyright notice on works made mostly of NWS material; generic User-Agent; retries at least 1 minute apart."
+      ]
+    },
+    {
+      "id": "page-spc-nwsmaps",
+      "hosts": [
+        "www.spc.noaa.gov",
+        "mapservices.weather.noaa.gov"
+      ],
+      "used_by": [
+        "Blend",
+        "Threats"
+      ],
+      "terms": "weather.gov/disclaimer",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "No implied NOAA/NWS endorsement; never present modified content as official; copyright notice on works made mostly of NWS material; generic User-Agent; retries at least 1 minute apart.",
+        "SPC storm-report Comments: HOLD; drop at parse time, keep event fields and office id."
+      ]
+    },
+    {
+      "id": "page-wpc",
+      "hosts": [
+        "www.wpc.ncep.noaa.gov"
+      ],
+      "used_by": [
+        "Blend",
+        "Threats"
+      ],
+      "terms": "footer links weather.gov/disclaimer",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "No implied NOAA/NWS endorsement; never present modified content as official; copyright notice on works made mostly of NWS material; generic User-Agent; retries at least 1 minute apart.",
+        "ERO from /exper/: use the operational path or label it 'experimental (WPC)'."
+      ]
+    },
+    {
+      "id": "page-nhc",
+      "hosts": [
+        "www.nhc.noaa.gov"
+      ],
+      "used_by": [
+        "Threats"
+      ],
+      "terms": "nhc.noaa.gov/disclaimer.shtml: 'public domain ... may be used freely by the public'",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "Not modified and presented as official; NHC: 'This server is however not an official source for these products', so point users to official advisories."
+      ]
+    },
+    {
+      "id": "page-nwps",
+      "hosts": [
+        "api.water.noaa.gov"
+      ],
+      "used_by": [
+        "Blend"
+      ],
+      "terms": "no own terms page; NWS terms; 17 USC 105",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "No implied NOAA/NWS endorsement; never present modified content as official; copyright notice on works made mostly of NWS material; generic User-Agent; retries at least 1 minute apart.",
+        "NWM/HEFS output labelled 'not an official forecast'."
+      ]
+    },
+    {
+      "id": "page-awc-us",
+      "hosts": [
+        "aviationweather.gov"
+      ],
+      "used_by": [
+        "/api/awc proxy"
+      ],
+      "terms": "AWC data API v4.42 links weather.gov/disclaimer",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "US-originated data only; non-US METAR, TAF and SIGMET are HOLD (row page-awc-non-us). The proxy needs a US-only check (isd-history CTRY US or the metar-us-awc prefix rule).",
+        "100 requests per minute; custom User-Agent; prefer the cache files."
+      ]
+    },
+    {
+      "id": "page-awc-non-us",
+      "hosts": [
+        "aviationweather.gov"
+      ],
+      "used_by": [
+        "/api/awc proxy"
+      ],
+      "terms": "AWC is silent on rights in other states' data",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "Refuse non-US ids in the proxy."
+      ]
+    },
+    {
+      "id": "page-nomads-ifi-gtg",
+      "hosts": [
+        "nomads.ncep.noaa.gov"
+      ],
+      "used_by": [
+        "icing/turbulence proxies"
+      ],
+      "terms": "weather.gov/disclaimer; SCN 21-32; SCN 25-80",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "120 hits per minute per IP; 10 s between grib-filter fetches.",
+        "Label: supplementary guidance, not for flight operations; use with AIRMETs, SIGMETs and PIREPs."
+      ]
+    },
+    {
+      "id": "page-nesdis-hms",
+      "hosts": [
+        "www.ospo.noaa.gov",
+        "satepsanone.nesdis.noaa.gov"
+      ],
+      "used_by": [
+        "Threats"
+      ],
+      "terms": "product page; noaa.gov/disclaimer; NOAA work, 17 USC 105",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "Show its caveats: fire positions may be offset; gaps are not back-filled; smoke may be incomplete."
+      ]
+    },
+    {
+      "id": "page-noaa-point-feeds",
+      "hosts": [
+        "wxman33.github.io",
+        "raw.githubusercontent.com"
+      ],
+      "used_by": [
+        "Blend",
+        "Winter",
+        "API"
+      ],
+      "terms": "NODD (NBM, HRRR, GFS, GEFS, RRFS)",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "NOAA credit."
+      ]
+    },
+    {
+      "id": "page-openfreemap",
+      "hosts": [
+        "tiles.openfreemap.org"
+      ],
+      "used_by": [
+        "Home map"
+      ],
+      "terms": "openfreemap.org/tos (2026-12-19); OSM attribution guidelines",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "Client-side map only; 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap' visible; no proxying or automated collection, never through the API; may stop without notice."
+      ]
+    },
+    {
+      "id": "page-nws-text-via-iem",
+      "hosts": [
+        "mesonet.agron.iastate.edu"
+      ],
+      "used_by": [
+        "Home",
+        "Threats (archived TCV replay samples)"
+      ],
+      "terms": "17 USC 105; IEM disclaimer: 'public domain and may be used freely by anyone for any lawful purpose'",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "Verbatim NWS text products only; credit the National Weather Service; an archived sample is never shown as a current warning. The iem row stays HOLD for everything IEM compiles or derives."
+      ]
+    },
+    {
+      "id": "page-ecmwf-open-data",
+      "hosts": [
+        "wxman33.github.io",
+        "raw.githubusercontent.com"
+      ],
+      "used_by": [
+        "Blend",
+        "Winter",
+        "Maps",
+        "API point feeds"
+      ],
+      "terms": "ecmwf.int open data; apps.ecmwf.int/datasets/licences/general (CC BY 4.0)",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "Ambiguous: access 'may be subject to Service Charges and a Service Agreement'. Pending one outreach decision by Brad.",
+        "Exact service attribution on every surface meanwhile."
+      ]
+    },
+    {
+      "id": "page-maps-r2",
+      "hosts": [
+        "maps R2 bucket"
+      ],
+      "used_by": [
+        "Maps"
+      ],
+      "terms": "inherits each tile's source",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "NOAA tiles CLEAR; ECMWF tiles HOLD (as page-ecmwf-open-data)."
+      ]
+    },
+    {
+      "id": "page-rcc-acis",
+      "hosts": [
+        "data.rcc-acis.org"
+      ],
+      "used_by": [
+        "Blend",
+        "Almanac"
+      ],
+      "terms": "rcc-acis.org/disclaimer.html",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "Silent on commercial use and redistribution; pending Brad's outreach decision."
+      ]
+    },
+    {
+      "id": "page-epa-airnow",
+      "hosts": [
+        "services.arcgis.com/cJ9YHowT8TU7DUyn",
+        "files.airnowtech.org"
+      ],
+      "used_by": [
+        "Blend"
+      ],
+      "terms": "AirNow Data Exchange Guidelines (Aug 2025); FAQ",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "Products using the data must be made known to the agencies; sign-and-return agreement; unaltered; 'preliminary' label; no database building."
+      ]
+    },
+    {
+      "id": "page-faa-nas",
+      "hosts": [
+        "nasstatus.faa.gov"
+      ],
+      "used_by": [
+        "on demand"
+      ],
+      "terms": "no terms on the site; faa.gov/web_policies/disclaimer: 'U.S. Government-authorized use only'",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "Ambiguous for automated retrieval by a commercial product; pending Brad."
+      ]
+    },
+    {
+      "id": "page-nifc-wfigs",
+      "hosts": [
+        "services3.arcgis.com"
+      ],
+      "used_by": [
+        "on demand"
+      ],
+      "terms": "ArcGIS item licence: disclaimer only, no grant; credits include NASF",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "No licence grant; state or local contributions possible; pending Brad."
+      ]
+    }
   ],
   "rows": [
     {
@@ -399,7 +749,7 @@
       "id": "pyart",
       "kind": "software",
       "packages": [{"name": "arm-pyart", "version": "2.4.2"}, {"name": "xradar", "version": "0.14.0"}, {"name": "cmweather", "version": "0.3.2"}, {"name": "open-radar-data", "version": "0.9.0"}],
-      "licence": "BSD-3-Clause (code only); open-radar-data 0.9.0 MIT: the package is allowed, its sample files are data and are not cleared",
+      "licence": "BSD-3-Clause (code only); open-radar-data 0.9.0 MIT, package only, inheriting this row's P HOLD; its sample files are data and are not cleared",
       "requires_rows": ["geos-stack"],
       "verdict": {"R": "CLEAR", "P": "HOLD"},
       "commercial_path": "conditional",

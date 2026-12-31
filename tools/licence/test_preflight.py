@@ -331,6 +331,17 @@ class Software(unittest.TestCase):
         self.assertEqual(run(job(action="run", packages=r17))["decision"], "ALLOW")
         self.assertEqual(refused(job(action="run", packages=["arm-pyart==2.3.0"]))["items"][0]["status"], "absent")
 
+    def test_product_hosts_are_record_only(self):
+        reg = REG
+        P = {"CLEAR": "viable", "HOLD": "unknown"}
+        for h in reg["product_hosts"]:
+            self.assertEqual(h["verdict"]["R"], "CLEAR", h["id"])
+            self.assertEqual(P[h["verdict"]["P"]], h["commercial_path"], h["id"])
+        # A CLEAR product host must not open research downloads beyond the rows.
+        for url in ("https://api.weather.gov/points/39.0446,-84.6723", "https://nasstatus.faa.gov/api/airport-status-information",
+                    "https://tiles.openfreemap.org/planet"):
+            self.assertEqual(refused(job(data=[url]))["decision"], "REFUSE", url)
+
     def test_research_only_package_refused_for_product(self):
         self.assertEqual(run(job(action="run", packages=["pysteps==2.1.0"]))["items"][0]["note"],
                          "research only: must not become a product dependency")
