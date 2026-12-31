@@ -282,6 +282,23 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       await p.click('.wc-odds [data-fold-open]');
       const after = await p.evaluate(() => { const b = document.querySelector('.wc-odds [data-fold-open]'); return { label: b.textContent, exp: b.getAttribute('aria-expanded'), shown: [...document.querySelectorAll('.wc-odds tr[data-fold-of]')].every((x) => !x.hidden) }; });
       check(after.label === 'Hide them' && after.exp === 'true' && after.shown, `folds: the button shows every folded window, then reads "Hide them" (${JSON.stringify(after)})`);
+      /* the running-total chart: one line per source, the official NWS solid; each line's last value is that source's own total
+         in the table; the HRRR line stops at its last whole block and the legend gives its run's real end; nothing summed */
+      const rc = await p.evaluate(() => { const c = window.Chart && Chart.getChart(document.getElementById('amtChart')); if (!c) return null;
+        return { sets: c.data.datasets.map((d) => ({ label: d.label, data: d.data, dash: (d.borderDash || []).length > 0 })), labels: c.data.labels.length,
+          legend: document.getElementById('amtLegend').textContent, title: (document.querySelector('[data-wc-run] .wr-h') || {}).textContent, sub: (document.querySelector('[data-run-sub]') || {}).textContent,
+          tableClosed: !!document.querySelector('details.wc-amt-fold:not([open]) table.wc-amounts') }; });
+      const lastOf = (d) => d.data.filter((x) => x != null).pop(), byL = (k) => rc && rc.sets.find((d) => d.label === k);
+      const tot = v.amt.find((x) => /^Whole window/.test(x[0])) || [];
+      check(rc && rc.title === 'Modeled snowfall, running total' && rc.sets.filter((d) => !/upper end/.test(d.label)).map((d) => d.label).join('|') === 'NWS snow (official forecast)|NOAA NBM snowfall (model guidance)|HRRR snowfall (model guidance)'
+        && !byL('NWS snow (official forecast)').dash && byL('NOAA NBM snowfall (model guidance)').dash, `running total: one line per source, the official NWS solid, guidance dashed (${rc && rc.sets.map((d) => d.label).join(' | ')})`);
+      check(rc && Math.abs(lastOf(byL('NOAA NBM snowfall (model guidance)')) - parseFloat(tot[1])) < 0.051 && Math.abs(lastOf(byL('NWS snow (official forecast)')) - parseFloat(tot[3])) < 0.051,
+        `running total: each line ends at its own source's window total in the table (NBM ${rc && lastOf(byL('NOAA NBM snowfall (model guidance)'))} vs ${tot[1]}, NWS ${rc && lastOf(byL('NWS snow (official forecast)'))} vs ${tot[3]})`);
+      { const h = byL('HRRR snowfall (model guidance)'), k = h ? h.data.findIndex((x) => x == null) : -1;
+        check(h && k === 3 && h.data.slice(k).every((x) => x == null) && Math.abs(h.data[2] - 1.3) < 0.051 && /HRRR snowfall \(model guidance\) · its run ends Sun 12 PM EST; the line stops at Sun 7 AM EST, the last whole block ●/.test(rc.legend),
+          `running total: the HRRR line stops at its last whole block (1.3"), never drawn as 0 past it; the legend gives its run's real end (${rc && rc.legend})`); }
+      check(rc && /never added together/.test(rc.sub) && /not what builds up on the ground or on roads/.test(rc.sub) && !/accumulat/i.test(rc.title + rc.sub + rc.legend) && rc.tableClosed,
+        'running total: says each source is never added together and is not what builds up on the ground; never "accumulation"; the exact table is closed under it');
       check(!st.errors.length, 'folds: no page errors'); await ctx.close(); }
     /* 2. phone, same point, with odds in the file so the table is drawn */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { phone: true, files: { nbm: ODDS54, hrrr: SAMPLE.hrrr } }), v = await read(p);

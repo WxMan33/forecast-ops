@@ -1089,3 +1089,7 @@ details.wc-odds-fold > summary { cursor: pointer; color: var(--muted); font-size
 /* its own wrapper (not .tablewrap: the column pager leaves it whole); it scrolls sideways inside the card on a phone */
 .wc-heat-wrap { overflow-x: auto; max-width: 100%; }
 .wc-heat-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Winter, commercial: the running-total chart leads the amounts card; the exact table is closed under it */
+.wc-run .wr-h { margin-top: 4px; }
+details.wc-amt-fold { margin-top: 10px; }
+details.wc-amt-fold > summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; }

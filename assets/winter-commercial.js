@@ -94,7 +94,7 @@
       }
       return { ...b, nws, hrrr, nbm };
     });
-    return { used, missing, notHere, odds, nwsOk, nwsReason: nw && !nw.ok ? nw.reason : null, amounts, total, ptype,
+    return { iv: { nbm: nbmSnow, hrrr: hrrrSnow, nwsSnow }, used, missing, notHere, odds, nwsOk, nwsReason: nw && !nw.ok ? nw.reason : null, amounts, total, ptype,
       reach: used.hrrr ? Date.parse(used.hrrr.pay.times[used.hrrr.pay.times.length - 1]) : null,
       nwsReach: nwsSnow && nwsSnow.length ? Math.max(...nwsSnow.map((x) => x.e)) : null,
       nbmReach: nbmSnow && nbmSnow.length ? Math.max(...nbmSnow.map((x) => x.e)) : null };
@@ -176,6 +176,25 @@
     return out.join("");
   }
 
+  /* the running-total chart (P1 restore): each source's own snowfall summed from the window's start to each block end, the
+     same blocks and the same totalOver rule as the table (a range where an interval crosses the window's start). A source's
+     line stops at its last covered block end; sources are never added to each other. Forecast and modeled snowfall, not
+     what builds up on the ground. N: OpsCore.nws */
+  function runTotals(r, N) {
+    const ends = [r.total.s, ...r.amounts.map((b) => b.e)];
+    const src = [r.iv.nwsSnow && r.nwsOk && { id: "nws", name: "NWS snow (official forecast)", official: true, ivs: r.iv.nwsSnow, reach: r.nwsReach },
+      r.iv.nbm && { id: "nbm", name: "NOAA NBM snowfall (model guidance)", ivs: r.iv.nbm, reach: r.nbmReach },
+      r.iv.hrrr && { id: "hrrr", name: "HRRR snowfall (model guidance)", ivs: r.iv.hrrr, reach: r.reach }].filter(Boolean);
+    return { ends, lines: src.map((x) => {
+      let stop = false;
+      const pts = ends.map((t, i) => { if (stop) return null; if (i === 0) return { lo: 0, hi: 0 };
+        const v = N.totalOver(x.ivs, r.total.s, t); if (!v.covers) { stop = true; return null; } return { lo: v.lower, hi: v.upper }; });
+      const lastI = pts.reduce((k, p, i) => (p ? i : k), -1);
+      return { id: x.id, name: x.name, official: !!x.official, pts, end: lastI > 0 ? ends[lastI] : null, short: lastI < ends.length - 1, reach: x.reach }; }) };
+  }
+  /* the chart's caption names only the sources it draws */
+  const RUN_SUB = (nws, models) => `Each source's own forecast snowfall added up from the start of the window: ${[nws ? "the official NWS forecast" : "", models.length ? `${models.join(" and ")} modeled snowfall (model guidance)` : ""].filter(Boolean).join(", and ")}. ${nws && models.length || models.length > 1 ? "Each has its own line, never added together; a" : "A"} line stops where its source stops (●). A shaded band is a range where an interval crosses the window's start. Forecast snowfall, not what builds up on the ground or on roads.`;
+
   /* ---- folds (P1 restore): a run of rows that say the same true thing reads as one line, with its cutoff, and opens on
      click. Only measured zeros fold; n/a never becomes 0; a gap inside a source's reach never folds; nothing is said past a
      cutoff. Every user-facing fold string is here, so the approved wording drops in (drafts: heads-up#84, ws4) ---- */
@@ -207,8 +226,11 @@
   function amountsHtml(r, tz) {
     const anyNbm = !!r.used.nbm, anyHrrr = !!(r.total && r.total.hrrr), head = `<tr><th>Hours (${esc(zone(r.total.s, tz))})</th>${anyNbm ? '<th title="NOAA NBM snowfall: model guidance, not the official forecast">NBM snow (in)</th>' : ""}${anyHrrr ? '<th title="The HRRR\'s own snowfall: model guidance, not the official forecast. n/a past the end of its run">HRRR snow, 48 h (in)</th>' : ""}<th title="Official NWS forecast">NWS snow (in)</th><th title="Official NWS forecast">NWS ice (in)</th></tr>`;
     const row = (b, label) => `<tr${label ? ' class="total"' : ""}><td>${label || span(b, tz)}</td>${anyNbm ? `<td>${amt(b.nbm)}</td>` : ""}${anyHrrr ? `<td>${amt(b.hrrr)}</td>` : ""}<td>${amt(b.nwsSnow)}</td><td>${amt(b.nwsIce, 2)}</td></tr>`;
-    return `<div class="section-title">Snow and ice amounts</div><p class="section-sub">The official NWS forecast${anyNbm || anyHrrr ? ` beside ${anyNbm && anyHrrr ? "NOAA NBM's and the HRRR's" : anyNbm ? "NOAA NBM's" : "the HRRR's"} own snowfall (model guidance, each shown separately and never blended)` : ""}.${anyHrrr ? " The HRRR runs about 48 hours: n/a past that." : ""} A range means an interval crosses the block's edge. T = a trace.</p>`
-      + `<div class="tablewrap"><table class="wc-amounts"><thead>${head}</thead><tbody>${amountRows(r, tz, row, anyNbm, anyHrrr)}${row(r.total, "<b>Whole window</b>")}</tbody></table></div>`;
+    const tableSub = `<p class="section-sub">The official NWS forecast${anyNbm || anyHrrr ? ` beside ${anyNbm && anyHrrr ? "NOAA NBM's and the HRRR's" : anyNbm ? "NOAA NBM's" : "the HRRR's"} own snowfall (model guidance, each shown separately and never blended)` : ""}.${anyHrrr ? " The HRRR runs about 48 hours: n/a past that." : ""} A range means an interval crosses the block's edge. T = a trace.</p>`;
+    return `<div class="section-title">Snow and ice amounts</div>`
+      /* the running-total chart (drawn by the page into #amtChart) leads; the exact table is its drilldown, closed under it */
+      + `<div class="wc-run" data-wc-run><div class="wr-h">Modeled snowfall, running total</div><p class="section-sub" data-run-sub>${esc(RUN_SUB(!!(r.nwsOk && r.iv.nwsSnow), [anyNbm && r.iv.nbm ? "NOAA NBM's" : "", anyHrrr ? "the HRRR's" : ""].filter(Boolean)))}</p><div class="chartbox short"><canvas id="amtChart" role="img" aria-label="Running total of each source's own forecast snowfall"></canvas></div><div class="legend" id="amtLegend"></div></div>`
+      + `<details class="wc-amt-fold"><summary>Every block, as a table (snow and ice)</summary>${tableSub}<div class="tablewrap"><table class="wc-amounts"><thead>${head}</thead><tbody>${amountRows(r, tz, row, anyNbm, anyHrrr)}${row(r.total, "<b>Whole window</b>")}</tbody></table></div></details>`;
   }
   /* a block folds when every source shown reads a measured 0 (snow under the table's 0, ice 0.00), or has ended: its reach is
      at or before the block's start. A source that covers only part of a block, or has a gap, keeps the block unfolded */
@@ -302,7 +324,7 @@
       + `<p class="msg" style="margin:6px 0 0">No Open-Meteo request is made on this profile. A source that isn't available is named, never replaced from another provider.</p>`;
   }
 
-  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, ODDS_BINS, oddsHeatHtml, when, FOLD, lead, leadHtml, LEAD_SCOPE, LEAD_DEPTH, sourcesHtml, NOT_AVAILABLE };
+  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, ODDS_BINS, oddsHeatHtml, runTotals, RUN_SUB, when, FOLD, lead, leadHtml, LEAD_SCOPE, LEAD_DEPTH, sourcesHtml, NOT_AVAILABLE };
   if (typeof module !== "undefined" && module.exports) module.exports = WinterCommercial;
   root.WinterCommercial = WinterCommercial;
 })(typeof window !== "undefined" ? window : globalThis);
