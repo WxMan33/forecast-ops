@@ -318,9 +318,8 @@
      themes (about 7:1); solid, so it never looks like the hatched no-data cell (ws4's screenshot pass) */
   const DRY = { text: "DRY", color: "#94A3B8" };
   const UNDER10 = { text: "<10", color: "#E2E8F0" }; // NBM: no type at 10% or more; pale, apart from DRY and from no data
-  /* a type the source didn't publish for a block (the strip's hatched no-data cell) prints "—" inside the hatch, so it never
-     reads as blank or as DRY (ws0); the legend calls it "not available" */
-  const notAvail = (html) => html.replace(/(<span class="strip-cell dash-nd[^"]*"[^>]*>)<\/span>/g, "$1—</span>");
+  /* a type the source didn't publish for a block (the strip's hatched no-data cell) prints "—" inside the hatch (dash-ui's
+     ndText), so it never reads as blank or as DRY (ws0); the legend calls it "not available" */
   function typeStrip(r, tz) {
     const code = (k) => TYPE_CODE[k] || ["?", "var(--muted)"], zs = (b) => `${span(b, tz)} ${zone(b.s, tz)}`;
     const cellOf = (ks, src, b, pct) => { if (!ks.length) return { ...DRY, title: `${src}, ${zs(b)}: no precipitation type` };
@@ -355,7 +354,7 @@
     const g = root.DashUI && r.ptype.length ? typeStrip(r, tz) : null;
     const seen = g ? [...new Set(r.ptype.flatMap((b) => [...(b.nws || []), ...(b.hrrr || []), ...(b.nbm || []).map(([k]) => k)]).values())].filter((k) => TYPE_CODE[k]) : [];
     const legend = `<div class="legend wc-tlegend">${[...new Map(seen.map((k) => [TYPE_CODE[k][0], [TYPE_CODE[k][1], TYPE[k] || k]])).entries()].map(([c, [col, name]]) => `<span><i class="sw" style="background:${col};height:10px"></i>${c} ${esc(c === "PL" ? "sleet (ice pellets)" : name.toLowerCase())}</span>`).join("")}<span><i class="sw" style="background:${DRY.color};height:10px"></i>DRY no type</span>${r.ptype.some((b) => b.nbm && !b.nbm.length) ? `<span><i class="sw" style="background:${UNDER10.color};height:10px"></i>&lt;10 NBM: none 10%+</span>` : ""}<span><i class="sw wc-tnd">—</i>not available</span><span><i class="sw wc-tend"></i>past the end of a run</span></div>`;
-    const gridOpen = g && g.rows.length ? `<div class="wc-tgrid" data-wc-tgrid>${notAvail(root.DashUI.sourceStrip(g.rows, { ...g.axis, label: "Precipitation type" }))}${legend}</div><details class="wc-pt-fold"><summary>Every block, as a table (type)</summary>` : "";
+    const gridOpen = g && g.rows.length ? `<div class="wc-tgrid" data-wc-tgrid>${root.DashUI.sourceStrip(g.rows, { ...g.axis, label: "Precipitation type", ndText: "—" })}${legend}</div><details class="wc-pt-fold"><summary>Every block, as a table (type)</summary>` : "";
     return `<div class="section-title">Precipitation type</div><p class="section-sub">Next 48 hours in 3-hour blocks: NWS wording, the HRRR's own type${r.used.nbm ? " and the NBM's chance of each type falling (they need not add to 100)" : ""}.</p>`
       + gridOpen
       + `<div class="tablewrap"><table class="wc-ptype"><thead><tr><th>Hours (${esc(zone(r.total.s, tz))})</th><th>NWS</th>${r.used.hrrr ? "<th>HRRR type</th>" : ""}${r.used.nbm ? "<th>NBM chance</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>${gridOpen ? "</details>" : ""}`;
