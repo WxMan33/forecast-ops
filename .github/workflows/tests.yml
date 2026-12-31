@@ -68,6 +68,7 @@ jobs:
       - run: node tests/climate-period-records.test.js
       - run: node tests/astronomy.test.js
       - run: node tests/skywatch-iss.test.js
+      - run: node tests/almanac-credits.test.js
       - run: node tests/record-watch.test.js
       - run: node tests/impact-flags.test.js
       - run: node tests/point-sources-airports.test.js
