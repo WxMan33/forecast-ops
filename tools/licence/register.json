@@ -1,7 +1,7 @@
 {
   "schema": "licence-register/1",
-  "revision": "r23",
-  "updated": "2026-12-31T23:30Z",
+  "revision": "r24",
+  "updated": "2027-01-01T00:00Z",
   "human_register": "https://github.com/WxMan33/heads-up/issues/84#issuecomment-8257418735",
   "owner": "ws11 (with ws2 for data and ws9)",
   "rules": [
@@ -628,6 +628,31 @@
       "commercial_path": "unknown",
       "conditions": [
         "Not part of the commercial profile; a product use needs its own review."
+      ]
+    },
+    {
+      "id": "page-nominatim",
+      "scope": "personal-profile venue search in the browser only (never the commercial profile)",
+      "hosts": [
+        "nominatim.openstreetmap.org"
+      ],
+      "paths": [
+        "nominatim.openstreetmap.org/search"
+      ],
+      "used_by": [
+        "venue search (personal profile): event-beta.html, docs/beta/event-sample.html"
+      ],
+      "terms": "operations.osmfoundation.org/policies/nominatim/: 'an absolute maximum of 1 request per second'; 'the usage limits above apply per website/application: the sum of traffic by all your users should not exceed the limits'; 'Provide a valid HTTP Referer or User-Agent identifying the application'; 'Clearly display attribution'; data under ODbL; apps 'must make sure that they can switch the service at our request at any time'; use is 'only permitted where the application developer has made a deliberate, informed decision to use it'.",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "split_by": "profile: commercial venue search uses LocationIQ or the Census list, never this host",
+      "conditions": [
+        "HOLD for Brad: the policy permits use only on the developer's 'deliberate, informed decision', and our code is AI-written; the alternative is personal search through the Census list or LocationIQ.",
+        "If kept: user-pressed search only (no as-you-type), throttled and cached as now; total traffic across all visitors well under 1 request per second; the browser Referer stays on (no referrerpolicy=no-referrer); the provider stays a single config value (BETA_GEOCODER) so one deploy switches every visitor; attribution linked to openstreetmap.org/copyright with ODbL named and linked.",
+        "Never in the commercial profile."
       ]
     },
     {

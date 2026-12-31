@@ -409,6 +409,9 @@ class Software(unittest.TestCase):
             self.assertTrue(q.endswith("/") or q.endswith("/index.json"), q)
         self.assertEqual(ids["page-maps-ecmwf"]["verdict"]["P"], "HOLD")
         self.assertEqual(ids["page-maps-trends-cvg"]["verdict"]["P"], "HOLD")
+        # Nominatim: personal profile only, and not product-cleared (OSMF policy; Brad's decision).
+        self.assertEqual(ids["page-nominatim"]["verdict"]["P"], "HOLD")
+        self.assertIn("never the commercial profile", ids["page-nominatim"]["scope"])
         # A CLEAR product host must not open research downloads beyond the rows.
         for url in ("https://api.weather.gov/points/39.0446,-84.6723", "https://nasstatus.faa.gov/api/airport-status-information",
                     "https://tiles.openfreemap.org/planet"):
