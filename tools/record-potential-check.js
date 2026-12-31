@@ -74,7 +74,7 @@ async function open(b, base, place, { vp = { width: 1366, height: 900 }, theme =
 const rowsOf = (p) => p.evaluate(() => [...document.querySelectorAll('#daily tr[data-k]')].map((tr) => { const c = [...tr.children].map((td) => td.innerText.replace(/\s+/g, ' ').trim()); return { k: tr.dataset.k, lo: c[1], hi: c[2], qpf: c[3] }; }));
 const cardOf = (p) => p.evaluate(() => { const h = document.getElementById('recordPotential'), main = document.querySelector('#daily');
   return { hidden: h.hidden, text: h.innerText.replace(/\s+/g, ' '), items: [...h.querySelectorAll('.rp-item')].map((e) => ({ key: e.dataset.key, state: e.dataset.state, kind: e.dataset.kind, sentence: e.querySelector('.rp-sentence').textContent.replace(/\s+/g, ' ').trim(), nums: e.querySelector('.rp-nums').textContent.replace(/\s+/g, ' ').trim(), note: (e.querySelector('.rp-note') || {}).textContent || '' })),
-    above: !!main && h.getBoundingClientRect().top < main.getBoundingClientRect().top, hs: document.documentElement.scrollWidth > innerWidth + 1 }; });
+    above: !!main && h.getBoundingClientRect().top < main.getBoundingClientRect().top, hs: document.documentElement.scrollWidth > innerWidth + 1, sw: document.documentElement.scrollWidth, iw: innerWidth, dash: (h.innerText.match(/.{0,24}—.{0,24}/) || [''])[0].replace(/\s+/g, ' ') }; });
 (async () => {
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok)); const base = `http://127.0.0.1:${server.address().port}`, b = await chromium.launch();
   try {
@@ -100,7 +100,7 @@ const cardOf = (p) => p.evaluate(() => { const h = document.getElementById('reco
           const r = document.createRange(), at = (i) => { r.setStart(t, i); r.setEnd(t, i + 1); return Math.round(r.getBoundingClientRect().top); }, i = txt.lastIndexOf(m[1]); return { txt, ok: at(i) === at(txt.length - 1) }; }));
         check(g.length > 0 && g.every((x) => x.ok), `${L} a partial day's time never splits from its AM/PM when the note wraps (${g.map((x) => x.txt + (x.ok ? '' : ' SPLIT')).join(' | ')})`); }
       check(by('2026-11-13-pcpn').note === 'All guidance 0.36 in.', `${L} Friday's precipitation: "All guidance" only because every simulated source has exactly 0.36 in (${by('2026-11-13-pcpn').note})`);
-      check(!c.items.some((i) => i.key.startsWith('2026-11-11')) && c.items.length === 5 && !/—/.test(c.text) && !c.hs && !errors.length, `${L} nothing for today (a partial day) or anything else; no em dashes, no sideways scroll, no page errors (${c.items.map((i) => i.key).join(', ')}) ${errors.join('; ')}`);
+      check(!c.items.some((i) => i.key.startsWith('2026-11-11')) && c.items.length === 5 && !/—/.test(c.text) && !c.hs && !errors.length, `${L} nothing for today (a partial day) or anything else; no em dashes, no sideways scroll, no page errors (${c.items.map((i) => i.key).join(', ')}) ${errors.join('; ')}${c.hs ? ` [sideways scroll: page ${c.sw} px wide in a ${c.iw} px window]` : ''}${c.dash ? ` [em dash: "${c.dash}"]` : ''}${errors.length ? ` [${errors.length} page error(s)]` : ''}`);
       await p.locator('#recordPotential').screenshot({ path: path.join(out, `record-potential-${dev}-${theme}.png`) });
       if (dev === 'desktop' && theme === 'light') await p.screenshot({ path: path.join(out, 'record-potential-page-top.png') });
       await ctx.close();
