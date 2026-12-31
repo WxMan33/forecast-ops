@@ -126,7 +126,8 @@
     const onsetIn = (ivs, b) => { const x = (ivs || []).filter((y) => y.s < b.e && y.e > b.s && y.v > 0).sort((y, z) => y.s - z.s || (y.e - y.s) - (z.e - z.s))[0];
       return x ? { s: x.s, e: x.e, exact: x.e - x.s <= H } : { s: b.s, e: b.e, exact: false }; };
     const firstOf = (k, min) => { const b = r.amounts.find((x) => hi(x[k]) != null && hi(x[k]) >= min); return b ? onsetIn(r.iv && r.iv[k], b) : null; };
-    const when = { nwsSnow: firstOf("nwsSnow", SNOW_SHOWN), nwsIce: firstOf("nwsIce", ICE_SHOWN), nbm: null, nbmGap: null };
+    /* the HRRR's own snowfall counts too: hourly, so its onset is an exact start (ws13, #84: an HRRR-only snow read as dry) */
+    const when = { nwsSnow: firstOf("nwsSnow", SNOW_SHOWN), nwsIce: firstOf("nwsIce", ICE_SHOWN), nbm: null, nbmGap: null, hrrr: firstOf("hrrr", SNOW_SHOWN) };
     /* NBM: the first block whose snow shows; a block its values don't cover (a gap inside the run) still counts when its known
        hours alone show snow: then "snow from" is the first known snowy hour, and the missing span is named (ws4/ws13) */
     for (const b of r.amounts) {
@@ -140,11 +141,34 @@
     const peak = (key) => { if (!r.odds) return null; let best = null;
       r.odds.rows.forEach((x) => { const v = !x.pastRun && x.v && x.v[key]; if (typeof v === "number" && (!best || v > best.v)) best = { v, s: x.s, e: x.e }; }); return best; };
     const oddsReach = r.odds ? Math.max(r.total.s, ...r.odds.rows.filter((x) => x.v && !x.pastRun).map((x) => x.e)) : null;
-    const wet = [when.nwsSnow, when.nwsIce, when.nbm].some((x) => x != null);
-    /* how far some amount source (the NWS grid, NBM snowfall) reaches into the window: a dry headline is said only that far */
-    const reaches = [r.nwsOk ? r.nwsReach : null, r.used.nbm ? r.nbmReach : null].filter((x) => x != null && x > r.total.s);
+    /* any source with snow or ice makes the window wet: never "No snow or ice amounts" while one of them shows some */
+    const wet = [when.nwsSnow, when.nwsIce, when.nbm, when.hrrr].some((x) => x != null);
+    /* how far some amount source (the NWS grid, NBM snowfall, the HRRR's snowfall) reaches into the window: a dry headline
+       is said only that far */
+    const reaches = [r.nwsOk ? r.nwsReach : null, r.used.nbm ? r.nbmReach : null, r.iv && r.iv.hrrr ? r.reach : null].filter((x) => x != null && x > r.total.s);
     const amtReach = reaches.length ? Math.min(Math.max(...reaches), r.total.e) : null;
-    return { wet, when, amtReach, first: wet ? Math.min(...[when.nwsSnow, when.nwsIce, when.nbm].filter((x) => x != null).map((x) => x.s)) : null,
+    /* with no amount to show, what still signals snow or ice (ws13, #84): a frozen type in a source's wording or guidance, or
+       a trace (an amount above 0 under the table's rounding). Each source's first block with it; never read as an all-clear */
+    const FROZEN = { snow: "snow", freezing_rain: "freezing rain", freezing: "freezing rain", sleet: "sleet", mix: "wintry mix" }, signs = [];
+    const ICE_TYPE = { freezing_rain: "freezing rain", freezing: "freezing rain", sleet: "sleet" };
+    if (!wet) {
+      [["nws", "NWS forecast wording"], ["hrrr", "HRRR guidance"], ["nbm", "NBM guidance"]].forEach(([k, src]) => {
+        const seen = new Set();
+        (r.ptype || []).forEach((b) => { if (b.e <= r.total.s || b.s >= r.total.e || !Array.isArray(b[k])) return;
+          b[k].map((t) => (Array.isArray(t) ? t[0] : t)).forEach((t) => { const w = FROZEN[t]; if (w && !seen.has(w)) { seen.add(w); signs.push({ kind: "type", what: w, src, s: b.s, e: b.e }); } }); }); });
+      [["nwsSnow", "snow", "NWS"], ["nwsIce", "ice", "NWS"], ["nbm", "snow", "NBM guidance"], ["hrrr", "snow", "HRRR guidance"]].forEach(([k, what, src]) => {
+        const b = r.amounts.find((x) => x[k] && x[k].covers && x[k].upper > 0); if (b) signs.push({ kind: "trace", what, src, s: b.s, e: b.e }); });
+    }
+    /* with snow showing, an ice type no NWS ice amount covers is named too (ws8's review of train A): freezing rain and sleet
+       are the higher-impact hazard and never hide behind snow. Each source's first block with it */
+    const ice = [];
+    if (wet && when.nwsIce == null) {
+      [["nws", "NWS forecast wording"], ["hrrr", "HRRR guidance"], ["nbm", "NBM guidance"]].forEach(([k, src]) => {
+        const seen = new Set();
+        (r.ptype || []).forEach((b) => { if (b.e <= r.total.s || b.s >= r.total.e || !Array.isArray(b[k])) return;
+          b[k].map((t) => (Array.isArray(t) ? t[0] : t)).forEach((t) => { const w = ICE_TYPE[t]; if (w && !seen.has(w)) { seen.add(w); ice.push({ what: w, src, s: b.s, e: b.e }); } }); }); });
+    }
+    return { wet, when, amtReach, signs, ice, first: wet ? Math.min(...[when.nwsSnow, when.nwsIce, when.nbm, when.hrrr].filter((x) => x != null).map((x) => x.s)) : null,
       measurable: peak("snowfall_probability_gt_0p1in"), inch: peak("snowfall_probability_gt_1in"), oddsReach: oddsReach > r.total.s ? oddsReach : null };
   }
 
@@ -209,19 +233,36 @@
     const winTxt = `${span(r.total, tz)} ${esc(zone(r.total.s, tz))}`;
     /* an hourly onset is a start ("snow from Sun 3 PM EST"); a block or window onset is that window, never "from" (Brad, via
        ws0): the official NWS grid's is "forecast" ("snow forecast Sun 1 AM - 7 AM EST"), model guidance's "possible" */
+    /* the ice types named beside snow: "and freezing rain shows in HRRR guidance" in the headline, each with its block below */
+    const iceWords = [...new Set(L.ice.map((x) => x.what))], iceSrcs = [...new Set(L.ice.map((x) => x.src))];
+    const iceHead = iceWords.length ? `, and ${esc(iceWords.join(" and "))} ${iceWords.length > 1 ? "show" : "shows"} in ${esc(iceSrcs.join(" and "))}` : "";
+    const iceParts = () => L.ice.map((x) => `${esc(x.what)} ${span(x, tz)} ${esc(zone(x.s, tz))} (${esc(x.src)}; no ice amount)`);
     const onTxt = (what, o, official) => (o.exact ? `${what} from ${at(o.s)}` : `${what} ${official ? "forecast" : "possible"} ${span(o, tz)} ${esc(zone(o.s, tz))}`);
     const gapTxt = L.when.nbmGap && L.when.nbmGap.length ? `; no value for ${L.when.nbmGap.map((g) => span(g, tz)).join(", ")} ${esc(zone(L.when.nbmGap[0].s, tz))}` : "";
     /* never an all-clear past what the sources cover: dry is said only through the furthest amount source's reach */
-    if (!L.wet && L.amtReach == null) out.push(`<p class="wc-lead" data-lead="none"><b>No source covers this window</b> (${winTxt}): there are no snow or ice amounts to read, so nothing is said either way.</p>`);
+    if (!L.wet && L.signs.length) {
+      /* no amount to show, but a frozen type or a trace somewhere: said as that, in its window, never as "no snow or ice" */
+      const words = [...new Set(L.signs.map((x) => (x.kind === "trace" ? `a trace of ${x.what}` : x.what)))];
+      const list = words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : words[0];
+      /* the headline names where the signal is from ("in HRRR guidance"), as the wet-guidance leads do (ws8) */
+      const from = [...new Set(L.signs.map((x) => (x.src === "NWS" ? "the NWS forecast" : x.src)))], fromTxt = from.length > 1 ? `${from.slice(0, -1).join(", ")} and ${from[from.length - 1]}` : from[0];
+      const reach = L.amtReach != null && L.amtReach < r.total.e ? `; amounts are covered only through ${at(L.amtReach)}` : "";
+      out.push(`<p class="wc-lead" data-lead="signal"><b>${L.amtReach == null ? "No source gives snow or ice amounts for this window" : "No measurable snow or ice is forecast"}, but ${esc(list)} ${words.length > 1 ? "show" : "shows"} in ${esc(fromTxt)} in this window</b> (${winTxt}): ${L.signs.map((x) => `${x.kind === "trace" ? `a trace of ${x.what}` : x.what} ${span(x, tz)} ${esc(zone(x.s, tz))} (${x.src})`).join("; ")}${reach}.</p>`);
+    }
+    else if (!L.wet && L.amtReach == null) out.push(`<p class="wc-lead" data-lead="none"><b>No source covers this window</b> (${winTxt}): there are no snow or ice amounts to read, so nothing is said either way.</p>`);
     else if (!L.wet && L.amtReach < r.total.e) out.push(`<p class="wc-lead" data-lead="dry-partial"><b>No snow or ice amounts are forecast through ${at(L.amtReach)}</b>; after that, no source covers this window (${winTxt}).</p>`);
     else if (!L.wet) out.push(`<p class="wc-lead" data-lead="dry"><b>No snow or ice amounts are forecast in this window</b> (${winTxt}).</p>`);
     else if (L.when.nwsSnow == null && L.when.nwsIce == null) {
-      /* only the NBM shows snow: the headline names it as guidance, never as the forecast */
+      /* only model guidance shows snow (NBM, the HRRR or both): the headline names which, never as the forecast, and says
+         what the others show ("HRRR shows snow; NBM none") */
       const nwsTxt = r.nwsOk && r.nwsReach ? `none in the official NWS forecast${r.nwsReach < r.total.e ? ` through ${at(r.nwsReach)}` : ""}` : "the official NWS forecast isn't available";
-      out.push(`<p class="wc-lead" data-lead="wet-nbm"><b>Snow shows in NBM guidance in this window</b> (${winTxt}): ${onTxt("snow", L.when.nbm)} (NBM guidance${gapTxt}); ${nwsTxt}.</p>`);
+      const nb = L.when.nbm, hr = L.when.hrrr, who = [nb && "NBM", hr && "HRRR"].filter(Boolean).join(" and ");
+      const parts = [nb ? `${onTxt("snow", nb)} (NBM guidance${gapTxt})` : r.used.nbm && r.nbmReach ? `none in NBM guidance${r.nbmReach < r.total.e ? ` through ${at(r.nbmReach)}` : ""}` : "",
+        hr ? `${onTxt("snow", hr)} (HRRR guidance)` : r.iv && r.iv.hrrr && r.reach ? `none in HRRR guidance${r.reach < r.total.e ? ` through ${at(r.reach)}` : ""}` : ""].filter(Boolean);
+      out.push(`<p class="wc-lead" data-lead="${nb ? "wet-nbm" : "wet-hrrr"}"><b>Snow shows in ${who} guidance in this window${iceHead}</b> (${winTxt}): ${[...parts, ...iceParts()].join("; ")}; ${nwsTxt}.</p>`);
     } else {
-      const starts = [L.when.nwsSnow != null ? `${onTxt("snow", L.when.nwsSnow, true)} (NWS)` : "", L.when.nwsIce != null ? `${onTxt("ice", L.when.nwsIce, true)} (NWS)` : "", L.when.nbm != null && !(L.when.nwsSnow && L.when.nbm.s === L.when.nwsSnow.s && L.when.nbm.e === L.when.nwsSnow.e) ? `${onTxt("snow", L.when.nbm)} (NBM guidance${gapTxt})` : ""].filter(Boolean);
-      out.push(`<p class="wc-lead" data-lead="wet"><b>Snow or ice is forecast in this window</b> (${winTxt}): ${starts.join("; ")}.</p>`);
+      const starts = [L.when.nwsSnow != null ? `${onTxt("snow", L.when.nwsSnow, true)} (NWS)` : "", L.when.nwsIce != null ? `${onTxt("ice", L.when.nwsIce, true)} (NWS)` : "", L.when.nbm != null && !(L.when.nwsSnow && L.when.nbm.s === L.when.nwsSnow.s && L.when.nbm.e === L.when.nwsSnow.e) ? `${onTxt("snow", L.when.nbm)} (NBM guidance${gapTxt})` : "", L.when.hrrr != null ? `${onTxt("snow", L.when.hrrr)} (HRRR guidance)` : ""].filter(Boolean);
+      out.push(`<p class="wc-lead" data-lead="wet"><b>Snow or ice is forecast in this window${iceHead}</b> (${winTxt}): ${[...starts, ...iceParts()].join("; ")}.</p>`);
     }
     const amts = [!r.nwsOk ? `<li><b>Official NWS forecast:</b> not available (${esc(r.nwsReason || "no answer")}).</li>`
       : r.nwsReach == null ? `<li><b>Official NWS forecast:</b> no snow or ice amounts came back for this window.</li>` // the answer came, its amount grid didn't
@@ -233,7 +274,7 @@
     out.push(root.DashUI ? headHtml(r, tz, L) : `<ul class="wc-lead-amts">${amts.join("")}</ul>`);
     if (r.nwsOk) cover.push(r.nwsReach ? `NWS amounts through ${at(Math.min(r.nwsReach, r.total.e))}` : "NWS amounts: none came back");
     if (r.used.nbm) cover.push(`NBM snowfall through ${r.nbmReach ? at(Math.min(r.nbmReach, r.total.e)) : "—"}`, L.oddsReach ? `NBM snow odds through ${at(Math.min(L.oddsReach, r.total.e))}` : "NBM snow odds: none in this run");
-    if (r.used.hrrr) cover.push(`HRRR type through ${at(Math.min(r.reach, r.total.e))}`);
+    if (r.used.hrrr) cover.push(`HRRR ${r.iv && r.iv.hrrr ? "type and snowfall" : "type"} through ${at(Math.min(r.reach, r.total.e))}`);
     const gaps = [...r.missing.map((m) => `${m.name}: ${m.why}`), ...r.notHere.map((m) => `${m.name}: no site near here`)];
     out.push(`<p class="wr-note" data-lead-cover><b>Covered:</b> ${cover.length ? cover.join(" · ") : "nothing in this window"}.${gaps.length ? ` <b>Not used:</b> ${esc(gaps.join("; "))}.` : ""} Nothing past a source's reach is guessed.</p>`);
     out.push(`<p class="wr-note" data-lead-depth>${LEAD_DEPTH}</p>`);
