@@ -33,7 +33,7 @@ def offset(lat, lon, km_north):
 
 # ---- constants (provisional; pinned so a change is deliberate) ----
 check("constants: as specified by ws8", (E.RAIN_RATE_MM_H, E.RAIN_RADIUS_KM, E.ONSET_PERSIST_S, E.GAP_MIN_S, E.END_DRY_S, E.MRMS_MAX_GAP_S,
-                                          E.CLEAR_AFTER_S, E.GLM_FILE_S) == (0.25, 2.0, 600, 600, 1800, 240, 1800, 20))
+                                          E.CLEAR_AFTER_S, E.GLM_FILE_S) == (0.25, 2.0, 600, 900, 1800, 240, 1800, 20))
 check("constants: 10 statute miles", abs(E.LIGHTNING_RADIUS_KM - 10 * 1.609344) < 1e-3)
 
 # ---- frame reduction ----
@@ -60,12 +60,12 @@ def two_runs(dry_len):
     return series(list(range(60, 80)) + list(range(80 + dry_len, 100 + dry_len)))
 
 
-f, w = two_runs(9)
+f, w = two_runs(14)
 ep = E.rain_episodes(f, w)
-check("gap: a 9-minute dry spell is not a gap", len(ep) == 1 and ep[0]["gaps"] == [])
-f, w = two_runs(10)
+check("gap: a 14-minute dry spell is not a gap (ws1b's 15-min break rule)", len(ep) == 1 and ep[0]["gaps"] == [])
+f, w = two_runs(15)
 ep = E.rain_episodes(f, w)
-check("gap: a 10-minute dry spell is a gap with start and end", len(ep) == 1 and ep[0]["gaps"] == [(80 * M, 90 * M)])
+check("gap: a 15-minute dry spell is a gap with start and end", len(ep) == 1 and ep[0]["gaps"] == [(80 * M, 95 * M)])
 f, w = two_runs(29)
 ep = E.rain_episodes(f, w)
 check("gap: a 29-minute dry spell is still a gap", len(ep) == 1 and ep[0]["gaps"] == [(80 * M, 109 * M)])

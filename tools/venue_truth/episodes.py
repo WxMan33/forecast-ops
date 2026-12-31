@@ -14,7 +14,8 @@ RAIN_RATE_MM_H = 0.25         # MRMS PrecipRate at or above this (~0.01 in/h, me
                               # 0.1 is MRMS's smallest step and fires on speckle and virga (ws8 ruling, #84)
 RAIN_RADIUS_KM = 2.0
 ONSET_PERSIST_S = 10 * 60     # a wet run must last at least this long to start an episode
-GAP_MIN_S = 10 * 60           # a dry spell inside an episode this long or longer (and shorter than END_DRY_S) is a gap
+GAP_MIN_S = 15 * 60           # a dry spell inside an episode this long or longer (and shorter than END_DRY_S) is a gap;
+                              # 15 min is the break rule in ws1b's replay: truth and replay use one definition (ws8, #84)
 END_DRY_S = 30 * 60           # a dry spell this long ends the episode
 MRMS_MAX_GAP_S = 4 * 60       # frames further apart than this (or a missing value) refuse the window
 LIGHTNING_RADIUS_KM = 16.0934  # 10 statute miles, inclusive
@@ -65,7 +66,7 @@ def rain_episodes(frames, window):
     Returns [{'start', 'end', 'gaps': [(start, end)], 'left_censored', 'right_censored'}].
       start: first wet frame of a run lasting >= ONSET_PERSIST_S (run = first wet frame to the first dry frame after it);
       end: first dry frame of a dry spell lasting >= END_DRY_S (None if still raining or not yet dry that long at t1);
-      gaps: dry spells inside the episode lasting GAP_MIN_S .. END_DRY_S (exclusive);
+      gaps: dry spells inside the episode lasting GAP_MIN_S (15 min) up to, not including, END_DRY_S;
       left_censored: wet at the window start, or the onset is within END_DRY_S of it (may be a gap's end, not a new episode).
     Raises DataGap rather than inventing a dry period."""
     _check_frames(frames, window)
