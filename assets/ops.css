@@ -1099,3 +1099,10 @@ details.wc-pt-fold { margin-top: 8px; }
 details.wc-pt-fold > summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; }
 .wc-tlegend .wc-tnd { height: 10px; background: repeating-linear-gradient(135deg, var(--nodata) 0 3px, transparent 3px 6px); }
 .wc-tlegend .wc-tend { height: 10px; background: transparent; border-left: 1px dashed var(--line); }
+/* Winter, commercial: the header in plain numbers (DashUI pieces): source chips, then the official NWS card beside the
+   guidance rows from 900 px, stacked below that */
+.wc-head { margin: 10px 0 8px; display: grid; gap: 10px; }
+.wc-head-grid { display: grid; gap: 10px; }
+@media (min-width: 900px) { .wc-head-grid { grid-template-columns: minmax(220px, 1fr) 2fr; align-items: start; } }
+.wc-head-rows { padding-top: 4px; padding-bottom: 4px; }
+.wc-head-rows .dash-row:first-child { border-top: 0; }

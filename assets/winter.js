@@ -629,11 +629,13 @@
     /* up to five short percentage columns fit a phone whole, so they skip the column pager (table-pages.js leaves a
        .strip-scroll wrapper alone); with the 8, 10 and 12 in columns it pages like the other detailed tables */
     $("odds").parentElement.classList.toggle("strip-scroll", !!oh && $("odds").rows[0].cells.length - 1 <= 5);
+    if (window.DashUI) window.DashUI.ensureStyle(document);
     comLead(WC.leadHtml(r, com.tz));
     $("amtCard").innerHTML = WC.amountsHtml(r, com.tz); amtRunChart(r, com.tz);
-    if (window.DashUI) window.DashUI.ensureStyle(document);
     $("ptCard").innerHTML = WC.ptypeHtml(r, com.tz);
-    $("models").innerHTML = WC.sourcesHtml(r);
+    /* the sources list and what each covers: the details section (ws3's E), folded on a phone, open on a wide screen */
+    $("models").innerHTML = window.DashUI ? window.DashUI.detailsSection("Sources and what each covers", WC.sourcesHtml(r)) : WC.sourcesHtml(r);
+    if (window.DashUI) window.DashUI.applyDetails($("models"));
     comDaily(r);
   }
   /* commercial: day-by-day temperatures and the temperature chart from our GEFS and ECMWF ENS point files, at today's

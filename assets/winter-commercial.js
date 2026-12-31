@@ -143,6 +143,35 @@
   /* the old footnote's first half stays at the bottom (ws0, ws9's review): its pavement-versus-grass clause is covered by LEAD_SCOPE */
   const LEAD_DEPTH = "Forecast snowfall before melting, not snow depth.";
   const LEAD_SCOPE = "These are forecast snowfall and ice amounts, not what will build up on the ground or on roads. Surface accumulation and travel impacts aren't assessed here.";
+  /* the header in plain numbers (P1 restore, ws4: no tier), on ws3's shared pieces: one chip per source with its run, the
+     official NWS totals in their own card (never beside guidance in one box), and one row per guidance number naming its
+     source and period as the tables do. Not restored on commercial: the ensemble HIGH/ELEVATED snow signal (no ensemble
+     snowfall source). Every state is said: an NWS answer without amounts, NWS down, a source past its run */
+  function headHtml(r, tz, L) {
+    const D = root.DashUI, at = (m) => `${when(m, tz, true)} ${zone(m, tz)}`, winTxt = `${span(r.total, tz)} ${zone(r.total.s, tz)}`;
+    const run = (u) => (u && u.cycle ? `${new Date(u.cycle).toISOString().slice(11, 13)}Z` : "");
+    const chips = [{ name: "NWS", label: "forecast", state: r.nwsOk ? "fresh" : "missing", title: r.nwsOk ? "" : r.nwsReason || "no answer" },
+      ...SOURCES.map((s) => { const u = r.used[s.file], m = r.missing.find((x) => x.name === s.name);
+        return u ? { name: s.name, label: run(u), state: "fresh" } : m ? { name: s.name, state: /older than allowed/.test(m.why) ? "stale" : "missing", title: m.why } : null; }).filter(Boolean)];
+    const ns = inchTxt(r.total.nwsSnow), ni = inchTxt(r.total.nwsIce, 2);
+    const official = D.officialCard({ title: "Official NWS forecast", state: r.nwsOk ? "ok" : "missing", stateText: `not available (${r.nwsReason || "no answer"})`,
+      items: r.nwsOk && r.nwsReach != null ? [{ headline: `Snow ${ns || "not covered"}`, valid: winTxt }, { headline: `Ice ${ni || "not covered"}`, valid: winTxt }] : [],
+      emptyText: "no snow or ice amounts came back for this window" });
+    const rows = [];
+    if (r.used.nbm) {
+      const nb = inchTxt(r.total.nbm);
+      rows.push(D.summaryRow(nb ? { what: "NOAA NBM snowfall (model guidance)", value: nb, when: winTxt } : { what: "NOAA NBM snowfall (model guidance)", state: "missing", stateText: "not covered for the whole window" }));
+      const odd = (k, lab) => (k ? D.summaryRow({ what: `NBM chance of more than ${lab}`, value: pct(k.v), when: `highest single 6-hour period: ${span(k, tz)} ${zone(k.s, tz)}` }) : "");
+      if (L.measurable || L.inch) rows.push(odd(L.measurable, '0.1"'), odd(L.inch, '1"'));
+      else rows.push(D.summaryRow({ what: "NBM snow odds", state: "missing", stateText: "none in this run" }));
+    }
+    if (r.iv && r.iv.hrrr) { /* the HRRR's own snowfall from the window's start through its last whole block, the table's blocks */
+      let lo = 0, hi = 0, end = null; for (const b of r.amounts) { if (!b.hrrr || !b.hrrr.covers) break; lo += b.hrrr.lower; hi += b.hrrr.upper; end = b.e; }
+      rows.push(D.summaryRow(end ? { what: "HRRR snowfall (model guidance)", value: inchTxt({ covers: true, lower: lo, upper: hi }), when: `${span({ s: r.total.s, e: end }, tz)} ${zone(r.total.s, tz)}; its run ends ${at(r.reach)}` }
+        : { what: "HRRR snowfall (model guidance)", state: "out", stateText: FOLD.ended("HRRR", at(r.reach)) }));
+    }
+    return `<div class="wc-head" data-wc-head>${D.freshnessChips(chips)}<div class="wc-head-grid">${official}<div class="wc-head-rows card">${rows.join("") || D.summaryRow({ what: "Model guidance", state: "missing" })}</div></div></div>`;
+  }
   function leadHtml(r, tz) {
     const L = lead(r), at = (m) => `${when(m, tz, true)} ${esc(zone(m, tz))}`, out = [], cover = [];
     const ns = inchTxt(r.total.nwsSnow), ni = inchTxt(r.total.nwsIce, 2), nb = r.used.nbm ? inchTxt(r.total.nbm) : null;
@@ -166,7 +195,7 @@
     if (L.measurable || L.inch) amts.push(`<li><b>NBM snow odds</b>, highest single 6-hour period: ${[L.measurable ? `more than 0.1" ${pct(L.measurable.v)} ${span(L.measurable, tz)}` : "", L.inch ? `more than 1" ${pct(L.inch.v)} ${span(L.inch, tz)}` : ""].filter(Boolean).join("; ")}.</li>`);
     /* modelled and forecast amounts are not what builds up on the ground (Brad, heads-up#84): said right under the headline */
     out.push(`<p class="wr-note" data-lead-scope>${LEAD_SCOPE}</p>`);
-    out.push(`<ul class="wc-lead-amts">${amts.join("")}</ul>`);
+    out.push(root.DashUI ? headHtml(r, tz, L) : `<ul class="wc-lead-amts">${amts.join("")}</ul>`);
     if (r.nwsOk) cover.push(r.nwsReach ? `NWS amounts through ${at(Math.min(r.nwsReach, r.total.e))}` : "NWS amounts: none came back");
     if (r.used.nbm) cover.push(`NBM snowfall through ${r.nbmReach ? at(Math.min(r.nbmReach, r.total.e)) : "—"}`, L.oddsReach ? `NBM snow odds through ${at(Math.min(L.oddsReach, r.total.e))}` : "NBM snow odds: none in this run");
     if (r.used.hrrr) cover.push(`HRRR type through ${at(Math.min(r.reach, r.total.e))}`);

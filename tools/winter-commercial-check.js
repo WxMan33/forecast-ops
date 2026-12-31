@@ -160,7 +160,12 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
   const head = (sel) => [...document.querySelectorAll(sel + ' thead th')].map((th) => th.textContent.trim());
   return { odds: t('oddsSub') + t('odds'), oddsHead: head('.wc-odds'), oddsRows: rows('.wc-odds'), lead: t('winterRead'), leadHidden: document.getElementById('winterRead').hidden,
     leadKind: (document.querySelector('[data-lead]') || {}).dataset ? (document.querySelector('[data-lead]') || { dataset: {} }).dataset.lead : null, profiles: t('tSub'), foot: (document.querySelector('.foot-attribution') || {}).textContent || '', button: t('runBtn').trim(),
-    foldsHidden: [...document.querySelectorAll('.side-extra details.fold')].every((d) => d.hidden), amt: rows('.wc-amounts'), amtHead: head('.wc-amounts'), amtSub: t('amtCard'), pt: rows('.wc-ptype'), ptHead: head('.wc-ptype'), sources: t('models'), msg: t('runMsg'),
+    foldsHidden: [...document.querySelectorAll('.side-extra details.fold:not([data-dash])')].every((d) => d.hidden),
+    /* the header (DashUI pieces): chips, the official card's items or state, and each guidance row as what | value | when or its state */
+    head: (() => { const h = document.querySelector('[data-wc-head]'); if (!h) return null; const tx = (e) => (e ? e.textContent.replace(/\s+/g, ' ').trim() : '');
+      return { chips: [...h.querySelectorAll('[data-dash="fresh"] .chip')].map((c) => `${tx(c)}:${c.dataset.state}`), official: [...h.querySelectorAll('[data-dash="official"] .dash-oitem')].map(tx),
+        ostate: (() => { const st = h.querySelector('[data-dash="official"] .dash-state'); return st ? `${st.dataset.state}:${tx(st)}` : ''; })(),
+        rows: [...h.querySelectorAll('[data-dash="guidance"]')].map((g) => [...g.querySelectorAll('.dash-what, .dash-val, .dash-when')].map(tx).join(' | ') + (g.dataset.state === 'ok' ? '' : ` [${g.dataset.state}]`)) }; })(), amt: rows('.wc-amounts'), amtHead: head('.wc-amounts'), amtSub: t('amtCard'), pt: rows('.wc-ptype'), ptHead: head('.wc-ptype'), sources: t('models'), msg: t('runMsg'),
     hiddenPlume: document.getElementById('chartTitle').closest('.card').hidden, hiddenDaily: document.getElementById('dailyTitle').closest('.card').hidden,
     daily: rows('#daily'), foldAmt: folds('.wc-amounts'), foldOdds: folds('.wc-odds'), foldPt: folds('.wc-ptype'), nbmT: [...document.querySelectorAll('#daily td[data-wcd-nbmt]')].map((td) => td.textContent.trim()), dailyHead: head('#daily'), dailyCap: (document.querySelector('#daily caption') || {}).textContent || '', dailyTitle: t('dailyTitle'), dailyText: t('daily'),
     chartTitle: t('chartTitle'), chartSub: t('chartSub'), tabsHidden: document.getElementById('tabs').hidden, legend: t('legend'),
@@ -183,12 +188,15 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       /* the lead card: what could stick, when, and from which source; coverage of each source */
       check(!v.leadHidden && v.leadKind === 'wet' && /Snow or ice is forecast in this window/.test(v.lead), `lead: shown, and says snow or ice is forecast (${v.lead.slice(0, 120)})`);
       check(/snow from Sun 1 AM EST \(NWS\)/.test(v.lead) && /ice from Sun 7 AM EST \(NWS\)/.test(v.lead), 'lead: NWS snow from 1 AM and ice from 7 AM, each named as NWS');
-      check(/Official NWS forecast: snow 1\.0", ice 0\.10"/.test(v.lead) && /NOAA NBM snowfall \(model guidance, its own snow\): /.test(v.lead), 'lead: the official NWS amounts and the NBM guidance amount are separate lines');
+      check(v.head && v.head.official.join(' / ') === 'Snow 1.0" Sat 10 PM – Tue 10 PM EST / Ice 0.10" Sat 10 PM – Tue 10 PM EST' && v.head.rows[0] === 'NOAA NBM snowfall (model guidance) | 2.1" | Sat 10 PM – Tue 10 PM EST',
+        `header: the official NWS totals in their own card, the NBM guidance total in its own row, each with its period (${v.head && v.head.official.join(' / ')} // ${v.head && v.head.rows.join(' // ')})`);
+      check(v.head && v.head.chips.join(' ') === 'NWS forecast:fresh NBM 00Z:fresh HRRR 23Z:fresh' && v.head.rows.some((x) => /^HRRR snowfall \(model guidance\) \| 1\.3" \| Sat 10 PM – Sun 7 AM EST; its run ends Sun 12 PM EST$/.test(x)) && !/HIGH|ELEVATED|tier/i.test(v.lead),
+        `header: one chip per source with its run; the HRRR's own total through its last whole block, with its run's end; no tier (${v.head && v.head.chips.join(' ')} // ${v.head && v.head.rows.join(' // ')})`);
       check(v.lead.indexOf(LEAD_DEPTH) > v.lead.indexOf('Covered:') && v.lead.indexOf('Covered:') > 0, `lead: "${LEAD_DEPTH}" stays as the card's last note, after what each source covers`);
       check(v.lead.includes(WC0.LEAD_SCOPE) && v.lead.indexOf(WC0.LEAD_SCOPE) < v.lead.indexOf('Official NWS forecast') && !/7:1/.test(v.lead), 'lead: right under the headline, forecast amounts are not what builds up on the ground or roads; no 7:1');
       check(scopeOk(v.lead), `lead: no accumulation, sticking, road or travel claim outside the one scope sentence (${scopeHits(v.lead).join(', ')})`);
       check(v.lead.startsWith(LEAD_TITLE), `lead: the title names forecast snow and ice, never what sticks (${v.lead.slice(0, 40)})`);
-      check(/NBM snow odds: none in this run/.test(v.lead) && !/NBM snow odds<\/b>, highest/.test(v.lead) && /HRRR type through/.test(v.lead) && /NWS amounts through/.test(v.lead), `lead: without odds in the file it says so; coverage names where each source stops (${(v.lead.match(/Covered:[^]*?guessed/) || [''])[0]})`);
+      check(v.head && v.head.rows.includes('NBM snow odds | none in this run [missing]') && /HRRR type through/.test(v.lead) && /NWS amounts through/.test(v.lead), `lead: without odds in the file it says so; coverage names where each source stops (${(v.lead.match(/Covered:[^]*?guessed/) || [''])[0]})`);
       check(v.foldsHidden, 'airport: the ensemble and Open-Meteo notes are hidden');
       /* day by day: temperatures from the GEFS and ECMWF ENS members at today's Winter weights; no snow columns (no ensemble
          snowfall, never made from precipitation); each value checked against the module run here on the same files */
@@ -259,7 +267,8 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
     /* 1b. NBM odds to f054 in the file: the lead quotes the highest single 6 h period for more than 0.1" and 1", with the
        period, never a sum, and says the odds stop at f054 (Tue 1 AM EST); no signal tier is made from them */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: ODDS54, hrrr: SAMPLE.hrrr } }), v = await read(p);
-      check(v.leadKind === 'wet' && /more than 0\.1" 85% Sun 1 AM – 7 AM; more than 1" 40% Sun 1 AM – 7 AM/.test(v.lead), `lead with odds: the highest single-period NBM odds, with the period (${(v.lead.match(/NBM snow odds, highest[^.]*/) || [''])[0]})`);
+      check(v.leadKind === 'wet' && v.head && v.head.rows.includes('NBM chance of more than 0.1" | 85% | highest single 6-hour period: Sun 1 AM – 7 AM EST') && v.head.rows.includes('NBM chance of more than 1" | 40% | highest single 6-hour period: Sun 1 AM – 7 AM EST'),
+        `header with odds: the highest single 6-hour NBM chances, each tied to its window (${v.head && v.head.rows.join(' // ')})`);
       check(/NBM snow odds through Tue 1 AM EST/.test(v.lead), `lead with odds: coverage says the NBM odds stop at f054 (${(v.lead.match(/Covered:[^]*?guessed/) || [''])[0]})`);
       check(!/HIGH|ELEVATED|MARGINAL/.test(v.odds + v.lead) && !st.errors.length, 'lead with odds: no signal tier is made from NBM odds; no page errors');
       await ctx.close(); }
@@ -370,7 +379,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: SAMPLE.nbm, hrrr: SAMPLE.hrrr }, nwsGrid: DRY }), v = await read(p);
       check(scopeOk(v.lead), `dry: the lead makes no accumulation or travel claim (${scopeHits(v.lead).join(', ')})`);
       check(v.leadKind === 'dry' && /No snow or ice amounts are forecast in this window/.test(v.lead) && !/is forecast in this window/.test(v.lead), `dry: the lead says plainly that no snow or ice amounts are forecast (${v.lead.slice(0, 110)})`);
-      check(/Official NWS forecast: snow 0, ice 0/.test(v.lead) && /NBM snow odds: none in this run/.test(v.lead), 'dry: the lead shows the measured NWS zeros and says this NBM run has no snow odds');
+      check(v.head && /^Snow 0 /.test(v.head.official[0] || '') && /^Ice 0(\.00")? /.test(v.head.official[1] || '') && v.head.rows.includes('NBM snow odds | none in this run [missing]'), `dry: the official card shows the measured NWS zeros (0, never blank) and a row says this NBM run has no snow odds (${v.head && v.head.official.join(' / ')})`);
       check(/Not available yet/.test(v.odds) && !v.oddsRows.length, 'dry: no odds in this run, so the note stays and no 0% is drawn');
       check(!st.errors.length && !Object.keys(st.restricted).length, 'dry: no page errors, no restricted request'); await ctx.close(); }
     /* 4c. ws4's review (#84 8198526761): never an all-clear past what the sources cover. NWS amounts for 24 of the 72 h and
@@ -380,12 +389,21 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(!st.errors.length, 'partial: no page errors'); await ctx.close(); }
     { const { ctx, p, st } = await open(browser, base, DOWNTOWN, { nwsGrid: null }), v = await read(p);
       check(scopeOk(v.lead), `no source: the lead makes no accumulation or travel claim (${scopeHits(v.lead).join(', ')})`);
-      check(v.leadKind === 'none' && /No source covers this window/.test(v.lead) && !/No snow or ice amounts are forecast/.test(v.lead) && /Official NWS forecast: no snow or ice amounts came back/.test(v.lead) && /NWS amounts: none came back/.test(v.lead) && !/through —/.test(v.lead), `no source: says no source covers the window, never "no snow" (${v.lead.slice(0, 400)})`);
+      check(v.leadKind === 'none' && /No source covers this window/.test(v.lead) && !/No snow or ice amounts are forecast/.test(v.lead) && v.head && v.head.ostate === 'none:no snow or ice amounts came back for this window' && /NWS amounts: none came back/.test(v.lead) && !/through —/.test(v.lead), `no source: says no source covers the window, never "no snow" (${v.lead.slice(0, 400)})`);
       check(!st.errors.length && !Object.keys(st.restricted).length, 'no source: no page errors, no restricted request'); await ctx.close(); }
     { const WC = require('../assets/winter-commercial.js'), s0 = Date.parse('2026-12-27T03:00Z');
       const h = WC.leadHtml({ used: {}, missing: [], notHere: [{ name: 'NBM' }, { name: 'HRRR' }], nwsOk: false, nwsReason: '503', nwsReach: null, nbmReach: null, odds: null, reach: null,
         amounts: [{ s: s0, e: s0 + 6 * H, nbm: null, nwsSnow: null, nwsIce: null }], total: { s: s0, e: s0 + 72 * H, nbm: null, nwsSnow: null, nwsIce: null } }, 'America/New_York');
-      check(/data-lead="none"/.test(h) && /No source covers this window/.test(h) && /not available \(503\)/.test(h) && !/No snow or ice amounts are forecast/.test(h), 'no source (NWS answer failed, no NBM): "No source covers this window", never "no snow"') }
+      check(/data-lead="none"/.test(h) && /No source covers this window/.test(h) && /not available \(503\)/.test(h) && !/No snow or ice amounts are forecast/.test(h), 'no source (NWS answer failed, no NBM): "No source covers this window", never "no snow"');
+      /* with the shared pieces (ws4's note 1): NWS down and an NWS answer without amounts never look the same in the official card */
+      globalThis.DashUI = require('../assets/dash-ui.js');
+      const base = { used: {}, missing: [], notHere: [{ name: 'NBM' }, { name: 'HRRR' }], nwsReach: null, nbmReach: null, odds: null, reach: null,
+        amounts: [{ s: s0, e: s0 + 6 * H, nbm: null, nwsSnow: null, nwsIce: null }], total: { s: s0, e: s0 + 72 * H, nbm: null, nwsSnow: null, nwsIce: null } };
+      const down = WC.leadHtml({ ...base, nwsOk: false, nwsReason: '503' }, 'America/New_York'), none = WC.leadHtml({ ...base, nwsOk: true }, 'America/New_York');
+      const ost = (x) => (x.match(/data-dash="official"[^]*?<p class="dash-state" data-state="([a-z]+)">([^<]*)</) || []).slice(1).join(':');
+      check(ost(down) === 'missing:not available (503)' && ost(none) === 'none:no snow or ice amounts came back for this window' && /NWS forecast · MISSING/.test(down) && !/NWS forecast · MISSING/.test(none),
+        `header: NWS down and an NWS answer without amounts read differently in the official card and its chip (${ost(down)} / ${ost(none)})`);
+      delete globalThis.DashUI; }
     /* 4c2. mixed headline (ws9's review, heads-up#84 8237375409): NBM snow starts before the NWS snow, so its own start is named
        as NBM guidance beside the NWS starts; when both start together it is not repeated. Direct calls, SYNTHETIC blocks */
     { const WC = require('../assets/winter-commercial.js'), s0 = Date.parse('2026-12-27T06:00Z'), T = (v) => ({ lower: v, upper: v, exact: true, covers: true });
