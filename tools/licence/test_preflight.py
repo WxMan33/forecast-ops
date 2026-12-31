@@ -430,9 +430,20 @@ class Software(unittest.TestCase):
         spc = " ".join(ids["page-spc-nwsmaps"]["conditions"])
         self.assertIn("display AND redistribution", spc)
         self.assertIn("functions/api/spc", spc)
+        self.assertIn("Comments themselves stay excluded", spc)  # r26: reports and office usable, remarks never
         # r25: ECMWF stays P HOLD while the owner's outreach is in progress.
         self.assertEqual(ids["page-ecmwf-open-data"]["verdict"]["P"], "HOLD")
         self.assertIn("Owner outreach in progress", " ".join(ids["page-ecmwf-open-data"]["conditions"]))
+        # r26: a product host CLEAR for one use "only" carries paths or split_by, so other uses of the host do not pass.
+        for h in reg["product_hosts"]:
+            if h["verdict"]["P"] == "CLEAR" and re.search(r"\bonly\b", h.get("scope", ""), re.I):
+                self.assertTrue(h.get("paths") or h.get("split_by"), h["id"])
+        # r26: a whole-host entry may share a host with a path-narrowed entry only if its scope says "whole host".
+        narrowed = {q.split("/", 1)[0] for h in reg["product_hosts"] for q in h.get("paths", [])}
+        for h in reg["product_hosts"]:
+            if not h.get("paths") and not h.get("split_by") and narrowed & set(h["hosts"]):
+                self.assertIn("whole host", h.get("scope", ""), h["id"])
+        self.assertEqual(ids["page-google-apps-script-redirect"]["verdict"]["P"], "HOLD")
         # r25: review candidates are notes only: never a row or a product host, so the preflight cannot match them.
         names = {r["id"] for r in reg["rows"]} | set(ids)
         for c in reg.get("review_candidates", []):
