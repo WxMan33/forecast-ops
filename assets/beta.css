@@ -1145,6 +1145,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .ev-kind { display: inline-block; font: 800 10.5px/1 var(--bx-font, sans-serif); letter-spacing: .04em; text-transform: uppercase; padding: 4px 6px 3px; border-radius: 4px; border: 1px solid currentColor; vertical-align: 1px; white-space: nowrap; }
 .ev-kind[data-kind="forecast"] { color: var(--prepare-ink); }
 .ev-kind[data-kind="none"] { color: var(--muted); }
+.ev-kind[data-kind="unassessed"] { color: var(--monitor-ink); border-style: dashed; }
 .ev-kind[data-kind="missing"] { color: var(--monitor-ink); border-style: dashed; }
 .ev-kind[data-kind="official"] { color: #fff; background: var(--action); border-color: var(--action); }
 .ev-kind-src { font-size: 12px; color: var(--muted); }

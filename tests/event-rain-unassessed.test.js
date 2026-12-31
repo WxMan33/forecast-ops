@@ -45,4 +45,15 @@ check("alongside another concern (gusts), the unassessed rain still gets its own
   assert.ok(U.watchLines({ A, b, T: null, lightAll: { state: "ok", base: "Low" }, tz: TZ }).some((l) => l.key === "unassessed" && l.text === b.unassessed.text), "watch line"); });
 check("rain levels are unchanged: the same inputs score the same level as before", () => {
   assert.equal(S.HAZARDS.rain.level({ chanceV: null, qpf: 0.01 }), 0); assert.equal(S.HAZARDS.rain.level({ chanceV: null, qpf: 0.02 }), 1); assert.equal(S.HAZARDS.rain.level({ chanceV: 0.2, qpf: null }), 1); });
+check("the lead's header chip: \"Rain not assessed\", never \"No forecast concern\", when rain wasn't assessed; a real dry window keeps it", () => {
+  const LD = require("../assets/event-lead.js"), M = require("../assets/hourly-model.js"), HV = require("../assets/hourly-views.js");
+  const lead = (b, c) => { const V = HV.eventView({ C, S, M, ctx: c, brief: b, thr: { gust: 25 }, tz: TZ, now: c.now });
+    return LD.model({ b, A: U.attention({ b, V, S, thr: { gust: 25 } }), R: S.readiness(b, c), S, V, ctx: c, feeds: { used: ["GFS", "ECMWF ENS"], missing: [] }, alerts: [], alertsAvailable: true, tz: TZ, now: c.now, limit: 25, names: {} }); };
+  const cw = ctxWith([0.2, 0.15, 0, 0.3]), cd = ctxWith([0, 0, 0, 0]), Lw = lead(wet, cw), Ld = lead(dry, cd);
+  assert.equal(Lw.kind, "none"); assert.equal(Lw.unassessed, true); assert.equal(Ld.unassessed, false);
+  const kw = LD.leadKind(Lw), kd = LD.leadKind(Ld);
+  assert.match(kw, /data-kind="unassessed">Rain not assessed</); assert.doesNotMatch(kw, /No forecast concern/);
+  assert.match(kd, /data-kind="none">No forecast concern</);
+  const hw = LD.leadHtml(Lw, { tz: TZ, lat: 47.6, lon: -122.3 });
+  assert.doesNotMatch(hw, /No forecast concern/); assert.equal((hw.match(/rain not assessed/gi) || []).length, 2, "the chip and the lead's one line"); });
 console.log(`ok - ${n} rain-not-assessed checks passed`);
