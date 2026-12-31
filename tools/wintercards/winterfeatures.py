@@ -105,7 +105,9 @@ def snsq(profile, t2_c, rh2):
       SNSQ = F_RH * F_THE * F_WIND, where
       F_RH   = (RHbar - 60 %) / 15 %,    RHbar = mean relative humidity, surface (2 m) to 2 km AGL (height-weighted, layer_mean);
       F_THE  = (4 K - dTHE) / 4 K,       dTHE  = theta_e at 2 km AGL minus theta_e at the surface (2 m), Bolton (1980);
-      F_WIND = Vbar / 9 m s-1,           Vbar  = mean wind speed, surface to 2 km AGL (height-weighted, layer_mean);
+      F_WIND = |Vbar| / 9 m s-1,         |Vbar| = magnitude of the mean vector wind, sqrt(ubar^2 + vbar^2), surface to 2 km AGL
+                                         (the paper's symbol; ws8 ruling after ws12's check, heads-up #84, 31 Dec 2026);
+      all layer means are height-weighted (trapezoid in z), surface (2 m) to 2 km AGL (layer_mean);
       SNSQ = 0 if F_RH < 0 or F_THE < 0 (either or both), and
       SNSQ = 0 where the 2 m wet-bulb temperature exceeds 1 C (Stull 2011 wet-bulb from 2 m T and RH).
     profile: ascending levels [{'z' (m AGL), 't_k', 'rh', 'p', 'u', 'v'}], first level at the surface (2 m). Returns None if incomplete."""
@@ -115,9 +117,10 @@ def snsq(profile, t2_c, rh2):
         return None
     if wetbulb_stull(t2_c, rh2) > 1.0:
         return 0.0
-    prof = [dict(lv, spd=math.hypot(lv["u"], lv["v"]), te=theta_e(lv["t_k"], lv["rh"], lv["p"])) for lv in profile]
+    prof = [dict(lv, te=theta_e(lv["t_k"], lv["rh"], lv["p"])) for lv in profile]
     rh = layer_mean(prof, "rh")
-    spd = layer_mean(prof, "spd")
+    ubar, vbar = layer_mean(prof, "u"), layer_mean(prof, "v")
+    spd = None if ubar is None or vbar is None else math.hypot(ubar, vbar)
     te2 = _interp(prof, 2000.0, "te")
     if rh is None or spd is None or te2 is None:
         return None
