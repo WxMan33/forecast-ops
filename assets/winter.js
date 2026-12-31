@@ -580,6 +580,13 @@
   /* the lead card is block content (paragraphs and a list), so it replaces the card's body, as the personal read does. Its title
      names forecast snow and ice, not what sticks: this profile does not judge surface accumulation (Brad, heads-up#84) */
   const comLead = (html) => { $("winterRead").innerHTML = `<div class="section-title" id="wrTitle">Forecast snow and ice, and when</div><div id="wrBody" class="wc-leadbox">${html}</div>`; };
+  /* with the heatmap drawn, the exact odds table is the drilldown: closed under it, every window still there; without it
+     (a new load, no odds in the file) the table stands where it was */
+  function oddsFold(on) {
+    const tw = $("odds").closest(".tablewrap"); let fold = tw.closest("details.wc-odds-fold");
+    if (on && !fold) { fold = document.createElement("details"); fold.className = "wc-odds-fold"; fold.innerHTML = "<summary>Every 6-hour window, as a table</summary>"; tw.before(fold); fold.append(tw); }
+    if (!on && fold) { fold.before(tw); fold.remove(); }
+  }
   function renderCommercial() {
     const WC = window.WinterCommercial;
     ["changes", "tlCard"].forEach((id) => { const el = $(id); if (el) el.hidden = true; });
@@ -588,12 +595,15 @@
     const evOpt = $("win").querySelector('option[value="event"]');  // an event window has no meaning here: offer 24, 48 or 72 h only
     if (evOpt) { evOpt.hidden = evOpt.disabled = true; if ($("win").value === "event") $("win").value = "72"; }
     document.querySelectorAll(".side-extra details.fold").forEach((d) => { d.hidden = true; }); // ensemble signals, model-type methods, Open-Meteo snow notes
+    oddsFold(false);
+    const heat = $("oddsHeat") || (() => { const d = document.createElement("div"); d.id = "oddsHeat"; $("odds").parentElement.before(d); return d; })(); heat.innerHTML = "";
     $("oddsSub").innerHTML = WC.NOT_AVAILABLE.odds; $("odds").innerHTML = ""; $("odds").classList.remove("wc-odds"); $("odds").parentElement.classList.remove("strip-scroll");
     $("tTitle").textContent = "Upper-air profiles"; $("tTabs").hidden = true; $("tChart").parentElement.hidden = true; $("tLegend").innerHTML = ""; $("tSub").innerHTML = WC.NOT_AVAILABLE.profiles;
     if (!com) { comReset(); const w = '<p class="msg">Loading the NWS forecast and our NOAA point files…</p>';
       $("amtCard").innerHTML = `<div class="section-title">Snow and ice amounts</div>${w}`; $("ptCard").innerHTML = `<div class="section-title">Precipitation type</div>${w}`; $("models").innerHTML = ""; comLead(w); return; }
     const r = comBuild();
-    const oh = WC.oddsHtml(r, com.tz); if (oh) { $("oddsSub").textContent = WC.ODDS_SUB; $("odds").innerHTML = oh; $("odds").classList.add("wc-odds"); } // else the "not available yet" note stays
+    const oh = WC.oddsHtml(r, com.tz); if (oh) { $("oddsSub").textContent = WC.ODDS_SUB; $("odds").innerHTML = oh; $("odds").classList.add("wc-odds"); heat.innerHTML = WC.oddsHeatHtml(r, com.tz) || ""; }
+    oddsFold(!!heat.innerHTML); // else the "not available yet" note stays
     /* up to five short percentage columns fit a phone whole, so they skip the column pager (table-pages.js leaves a
        .strip-scroll wrapper alone); with the 8, 10 and 12 in columns it pages like the other detailed tables */
     $("odds").parentElement.classList.toggle("strip-scroll", !!oh && $("odds").rows[0].cells.length - 1 <= 5);

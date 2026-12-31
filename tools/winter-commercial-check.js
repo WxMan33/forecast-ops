@@ -264,6 +264,21 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
           `folds: a folded block holds only zeros and ended n/a; the 0.10" ice block and the 0.5" blocks stay; every block is still in the table (${hid.length} folded of ${vis.length})`); }
       check(v.foldPt.length === 1 && /^Sun 7 PM – Mon 10 PM EST: no precipitation type from NWS or NBM \(none at 10% or more\)\. That isn't a forecast of no precipitation; see amounts\. HRRR: no data after Sun 12 PM EST \(its run ends there\)\.$/.test(v.foldPt[0].text) && v.foldPt[0].rows === 9,
         `folds: type blocks with no type from any source, never read as dry (${JSON.stringify(v.foldPt)})`);
+      /* the heatmap: NBM's own windows to the last one published, every cell printing its percentage, a skipped window hatched,
+         the cutoff said under it; the exact table is the closed drilldown below it */
+      const hm = await p.evaluate(() => { const t = document.querySelector('#oddsHeat table.wc-heat'); if (!t) return null;
+        return { head: [...t.tHead.rows[0].cells].slice(1).map((c) => c.textContent.trim()), rows: [...t.tBodies[0].rows].map((tr) => [...tr.cells].map((c) => c.textContent.trim())),
+          cls: [...t.tBodies[0].rows].map((tr) => [...tr.querySelectorAll('td')].map((c) => c.className)), end: (document.querySelector('#oddsHeat [data-heat-end]') || {}).textContent || '',
+          legend: (document.querySelector('#oddsHeat .wc-heat-legend') || {}).textContent || '', tableClosed: !!document.querySelector('details.wc-odds-fold:not([open]) table.wc-odds') }; });
+      check(hm && hm.head.length === 9 && hm.head[0] === 'Sat 7 PMunder way' && hm.head[8] === 'Mon 7 PM', `heatmap: NBM's 6-hour windows to the last published one, the current one marked (${hm && hm.head.join(' | ')})`);
+      check(hm && JSON.stringify(hm.rows[0]) === JSON.stringify(['More than 0.1"', '30%', '85%', '—', '50%', '2%', '2%', '2%', '2%', '2%']) && JSON.stringify(hm.rows[1].slice(1, 6)) === JSON.stringify(['5%', '40%', '—', '20%', '<1%']),
+        `heatmap: every cell prints NBM's published percentage (under 1% as <1%), a skipped window "—" (${hm && hm.rows.slice(0, 2).map((r) => r.join(' ')).join(' / ')})`);
+      check(hm && hm.cls[0][1] === 'h4' && hm.cls[0][0] === 'h3' && hm.cls[0][2] === 'hx' && hm.cls[2][0] === 'h0' && hm.cls[1][4] === 'h1' && JSON.stringify(WC0.ODDS_BINS) === '[10,30,60]',
+        `heatmap: colour bins come from the one ODDS_BINS constant; 0% and a skipped window have their own looks (${hm && hm.cls[0].join(',')})`);
+      check(hm && hm.end === 'No NBM snow odds after Tue 1 AM EST (the last window this run publishes).' && hm.legend.replace(/\s+/g, '') === '0%under10%10–30%30–60%60%ormorenotpublished',
+        `heatmap: the cutoff line and a legend of the colours (${hm && hm.end}; ${hm && hm.legend})`);
+      check(hm && hm.tableClosed, 'heatmap: the exact table is the drilldown, closed under the heatmap');
+      await p.click('details.wc-odds-fold > summary');
       await p.click('.wc-odds [data-fold-open]');
       const after = await p.evaluate(() => { const b = document.querySelector('.wc-odds [data-fold-open]'); return { label: b.textContent, exp: b.getAttribute('aria-expanded'), shown: [...document.querySelectorAll('.wc-odds tr[data-fold-of]')].every((x) => !x.hidden) }; });
       check(after.label === 'Hide them' && after.exp === 'true' && after.shown, `folds: the button shows every folded window, then reads "Hide them" (${JSON.stringify(after)})`);

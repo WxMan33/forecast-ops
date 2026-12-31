@@ -267,6 +267,29 @@
     /* rows for the page's own <table id="odds"> (already in a .tablewrap) */
     return `<thead><tr><th>6-hour window (${esc(zone(r.odds.rows[0].s, tz))})</th>${keys.map((o) => `<th>More than ${ODDS_LABEL[o.key.replace("snowfall_probability_gt_", "")]}</th>`).join("")}</tr></thead><tbody>${rows}</tbody>`;
   }
+  /* the odds heatmap (P1 restore): thresholds down, NBM's own 6-hour windows across, the published percentage printed in every
+     cell. Colour is a secondary visual scale from ODDS_BINS (one constant: the edges are a draft with ws4/Brad, never our
+     thresholds). A window NBM skipped is hatched "—"; windows after the last one published are not drawn, and the line under
+     the grid gives that cutoff (FOLD.oddsPast) */
+  const ODDS_BINS = [10, 30, 60];
+  const binOf = (v) => (v <= 0 ? 0 : 1 + ODDS_BINS.filter((e) => v >= e).length);
+  const binLabel = (k) => (k === 0 ? "0%" : k === 1 ? `under ${ODDS_BINS[0]}%` : k <= ODDS_BINS.length ? `${ODDS_BINS[k - 2]}–${ODDS_BINS[k - 1]}%` : `${ODDS_BINS[ODDS_BINS.length - 1]}% or more`);
+  function oddsHeatHtml(r, tz) {
+    if (!r.odds || !r.odds.rows.length) return null;
+    const big = new Set(["snowfall_probability_gt_8in", "snowfall_probability_gt_10in", "snowfall_probability_gt_12in"]);
+    const keys = r.odds.keys.filter((o) => !big.has(o.key) || r.odds.rows.some((w) => w.v && w.v[o.key] > 0));
+    const has = (w) => !w.pastRun && w.v && keys.some((o) => w.v[o.key] != null);
+    const last = r.odds.rows.reduce((k, w, i) => (has(w) ? i : k), -1);
+    if (last < 0) return null;
+    const cols = r.odds.rows.slice(0, last + 1), z = esc(zone(cols[0].s, tz));
+    const head = cols.map((w) => `<th scope="col" title="${esc(span(w, tz))} ${z}">${esc(when(w.s, tz, true))}${w.underway ? '<br><span class="msg wc-heat-now">under way</span>' : ""}</th>`).join("");
+    const cell = (w, k) => { const v = w.v ? w.v[k] : null;
+      return v == null ? `<td class="hx" title="NBM did not publish this window">—</td>` : `<td class="h${binOf(v)}" title="${esc(span(w, tz))} ${z}: ${v > 0 && v < 1 ? "under 1" : Math.round(v)}%">${v > 0 && v < 1 ? "&lt;1" : Math.round(v)}%</td>`; };
+    const body = keys.map((o) => `<tr><th scope="row">More than ${ODDS_LABEL[o.key.replace("snowfall_probability_gt_", "")]}</th>${cols.map((w) => cell(w, o.key)).join("")}</tr>`).join("");
+    const cut = cols[last].e, ends = last < r.odds.rows.length - 1 ? `<p class="msg wc-heat-end" data-heat-end>${esc(FOLD.oddsPast(`${when(cut, tz, true)} ${zone(cut, tz)}`))}</p>` : "";
+    const legend = `<div class="legend wc-heat-legend">${[0, 1, 2, 3, 4].slice(0, ODDS_BINS.length + 2).map((k) => `<span><i class="h${k}"></i>${binLabel(k)}</span>`).join("")}<span><i class="hx"></i>not published</span></div>`;
+    return `<div class="wc-heat-wrap" tabindex="0" role="region" aria-label="Snow odds heatmap; scrolls sideways on a narrow screen"><table class="wc-heat" aria-label="NOAA NBM chance of more than each snow amount in each 6-hour window"><thead><tr><th scope="col">6-hour window starting (${z})</th>${head}</tr></thead><tbody>${body}</tbody></table></div>${ends}${legend}`;
+  }
   const ODDS_SUB = "NOAA NBM's own published chance of more than each amount of snow in each 6-hour window: model guidance, not the official forecast. 0% is NBM's own zero; \"not published\" means NBM gave no value for that window.";
 
   function sourcesHtml(r) {
@@ -279,7 +302,7 @@
       + `<p class="msg" style="margin:6px 0 0">No Open-Meteo request is made on this profile. A source that isn't available is named, never replaced from another provider.</p>`;
   }
 
-  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, when, FOLD, lead, leadHtml, LEAD_SCOPE, LEAD_DEPTH, sourcesHtml, NOT_AVAILABLE };
+  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, ODDS_BINS, oddsHeatHtml, when, FOLD, lead, leadHtml, LEAD_SCOPE, LEAD_DEPTH, sourcesHtml, NOT_AVAILABLE };
   if (typeof module !== "undefined" && module.exports) module.exports = WinterCommercial;
   root.WinterCommercial = WinterCommercial;
 })(typeof window !== "undefined" ? window : globalThis);
