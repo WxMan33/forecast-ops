@@ -146,7 +146,9 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
       check(s.marks.length === 1 && set && set.at === at('17', '16') && c6 && Math.abs(set.x - ((c6[0] + c6[1]) / 2 - (44 / 60) * (c6[1] - c6[0]))) < 0.6 && [set].every((m) => m.lines === 0 && m.onScale && m.clear && m.inside && m.below) && /Sunset 5:16 PM/.test(set.label),
         `${dev} Sunday: no line through the chart; "${set && set.text}" sits 16 minutes past the 5 PM label (the slot columns are labelled by the hour they end, so 44 minutes before the 6 PM label), clear of the hour labels, labelled "${set && set.label}"; no sunrise mark`);
       check(s.line === '', `${dev} Sunday: no extra sun line over the charts ("${s.line}"); each chart marks it`);
-      check(s.table.length === 1 && s.table[0].ms === at('18', '00') && s.table[0].hour === '6 PM' && s.table[0].text === '☀↓ Sunset 5:16 PM', `${dev} Sunday: the data table marks only the 6 PM column (${JSON.stringify(s.table)})`);
+      /* the table's tick goes by its time between the label centres (#84 8256476765): 5:16 is 16/60 past the 5 PM label, so in
+         the 5 PM header cell's right half, though the 6 PM column holds the hour 5–6 PM's values */
+      check(s.table.length === 1 && s.table[0].ms === at('17', '00') && s.table[0].hour === '5 PM' && s.table[0].text === '☀↓ Sunset 5:16 PM', `${dev} Sunday: the data table marks only the 5 PM label's cell, 16 minutes past it (${JSON.stringify(s.table)})`);
       await p.screenshot({ path: path.join(out, `daylight-sunday-${dev}-hourly.png`) });
       check(!errors.length, `${dev} Sunday: no script errors ${errors.join('; ')}`); await ctx.close();
     }
