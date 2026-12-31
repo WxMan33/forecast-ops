@@ -2,8 +2,9 @@
 
 Every case is opened in this order, and nothing is read before the step ahead of it passes (ws12's E-7 item 5, as in ws1b's
 harness a75af5ad):
-  1. the pinned development list: a case that isn't on it (holdouts, unknown ids) is refused before anything else,
-     including the licence check, and before any file is opened;
+  1. the pinned development list, cross-checked against a separately pinned holdout list: a case that isn't a development
+     case (holdouts, unknown ids) is refused before anything else, including the licence check, and before any file is opened;
+     only the files the pinned case manifest lists for that case are ever opened, never paths a caller supplies;
   2. the licence preflight on a manifest of the case's files (an injected check, which must return ALLOW);
   3. the folder hash: each file's SHA-256 must match the case manifest;
   4. reading.
@@ -35,13 +36,26 @@ class IntegrityError(Exception):
     pass
 
 
-def load_devlist(raw, pinned_sha256):
+def _pinned(raw, sha, what):
+    if hashlib.sha256(raw).hexdigest() != sha:
+        raise IntegrityError("%s does not match its pinned SHA-256" % what)
+    return json.loads(raw)
+
+
+def load_holdouts(raw, pinned_sha256):
+    """The separately pinned holdout list (JSON bytes): {"holdouts": [id, ...]}. Returns a set of ids."""
+    return set(_pinned(raw, pinned_sha256, "holdout list")["holdouts"])
+
+
+def load_devlist(raw, pinned_sha256, holdouts):
     """The pinned development list (JSON bytes): {"cases": [{"case": id, "split": "foldN"}]}. Returns {case: split}.
-    Refused if its SHA-256 isn't the pinned one, if any entry isn't a development fold, or if a case appears twice."""
-    if hashlib.sha256(raw).hexdigest() != pinned_sha256:
-        raise IntegrityError("development list does not match its pinned SHA-256")
+    Refused if its SHA-256 isn't the pinned one, if any entry isn't a development fold, if a case appears twice, or if any
+    case is on the holdout list, whatever split it claims (ws12 item 1)."""
+    data = _pinned(raw, pinned_sha256, "development list")
     out = {}
-    for e in json.loads(raw)["cases"]:
+    for e in data["cases"]:
+        if e["case"] in holdouts:
+            raise HoldoutRefused("the development list names a holdout: %r" % e["case"])
         if e["split"] not in FOLDS:
             raise HoldoutRefused("the development list names a non-development case: %r" % e["case"])
         if e["case"] in out:
@@ -50,18 +64,32 @@ def load_devlist(raw, pinned_sha256):
     return out
 
 
+def load_manifest(raw, pinned_sha256):
+    """The pinned case manifest (JSON bytes): {"cases": {case: {path: sha256}}}. Returns the dict of cases."""
+    return _pinned(raw, pinned_sha256, "case manifest")["cases"]
+
+
 class Loader:
-    """open_case() enforces the order above. preflight(paths) -> result dict; opener(path) -> bytes (both injected)."""
+    """open_case(case) enforces the order above, opening only the pinned manifest's files for that case.
+    preflight(paths) -> result dict; opener(path) -> bytes (both injected)."""
 
-    def __init__(self, dev, preflight, opener):
-        self.dev, self.preflight, self.opener = dict(dev), preflight, opener
+    def __init__(self, dev, holdouts, manifest, preflight, opener):
+        bad = set(dev) & set(holdouts)
+        if bad:
+            raise HoldoutRefused("development and holdout lists overlap: %r" % sorted(bad))
+        self.dev, self.holdouts, self.manifest = dict(dev), set(holdouts), dict(manifest)
+        self.preflight, self.opener = preflight, opener
 
-    def open_case(self, case, files):
-        """files: {path: sha256}. Returns {path: bytes} for a development case; raises otherwise."""
-        if case not in self.dev:
+    def open_case(self, case):
+        """Returns {path: bytes} for a development case's pinned files; raises otherwise (ws12 item 2)."""
+        if case not in self.dev or case in self.holdouts:
             raise HoldoutRefused("not a development case: %r" % (case,))
+        files = self.manifest.get(case)
         if not files:
-            raise IntegrityError("case %r has no files" % (case,))
+            raise IntegrityError("case %r has no files in the pinned manifest" % (case,))
+        for path in files:
+            if any(seg in self.holdouts for seg in path.replace("\\", "/").split("/")):
+                raise HoldoutRefused("manifest path for %r names a holdout: %s" % (case, path))
         res = self.preflight(sorted(files))
         if not isinstance(res, dict) or res.get("decision") != "ALLOW":
             raise PermissionError("licence preflight did not allow case %r" % (case,))
