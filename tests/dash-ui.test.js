@@ -104,6 +104,9 @@ const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").repl
   A.match(h, /data-source="NBM"[^]*?title="Not available"/, "with explicit words when none are given");
   A.doesNotMatch(h.match(/data-source="RRFS".*?<!--\/row-->/)[0], /var\(--normal\)"[^>]*class="strip-cell dash-end/, "ended cells carry no colour");
   A.match(D.sourceStrip([], axis), /Not available/, "no rows: explicit, never blank");
+  // a label may be { text, day: true }: the first tick of a day, kept visible on phones (ws4, 8248928254)
+  const dd = D.sourceStrip([{ name: "N", cells: [{ color: "#abc" }, { color: "#abc" }] }], { labels: ["7pm", { text: "Fri<", day: true }] });
+  A.match(dd, /<span class="dash-tick">7pm<\/span><span class="dash-tick dash-day">Fri&lt;<\/span>/, "a day tick carries dash-day; its text is escaped; plain strings are unchanged");
   // a cell with no usable colour is no data (hatched), never an unfilled cell that reads as quiet (ws4, 8244456475)
   const odd = D.sourceStrip([{ name: "X", cells: [{ title: "t" }, { color: "" }, { color: "red;background-image:url(x)" }, { color: "#22c55e" }, { color: "var(--monitor)" }, { color: "#abc" }] }], { labels: ["a", "b", "c", "d", "e", "f"] });
   const oc = [...odd.matchAll(/<span class="strip-cell([^"]*)"([^>]*)>/g)].map((c) => [c[1].trim(), (c[2].match(/style="([^"]*)"/) || [])[1] || ""]);

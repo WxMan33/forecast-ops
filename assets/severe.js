@@ -56,7 +56,7 @@
       nbmDash(N, NB, now, p, tz);
     }
     $("nbmSevereLine").innerHTML = p
-      ? `Next 24 h: up to <b>${Math.round(p.v)}%</b> ${O.badge(N.tierOf(p.v))}${p.window ? ` <span class="msg">(${O.esc(N.spanNote(p))})</span>` : ""} · ${O.esc(N.LABEL)}, site ${O.esc(NB.site.id.toUpperCase())}. ${O.esc(N.NOT_ALL_CLEAR)}${link}`
+      ? (D && !MODELS_ON ? "" : `Next 24 h: up to <b>${Math.round(p.v)}%</b> ${O.badge(N.tierOf(p.v))}${p.window ? ` <span class="msg">(${O.esc(N.spanNote(p))})</span>` : ""} · `) + `${O.esc(N.LABEL)}, site ${O.esc(NB.site.id.toUpperCase())}. ${O.esc(N.NOT_ALL_CLEAR)}${link}`
       : `NBM thunder chance: ${NB.state === "not-covered" ? "not covered here" : "not available"} (${O.esc(NB.state === "ok" ? "this NBM run doesn't reach the next 24 h" : NB.why)}). Not an all-clear.${link}`;
   }
 
@@ -80,14 +80,20 @@
     for (let k = 0; k < 12; k++) {
       let e = s + H6; const cross = rows.find((x) => x.s < e && x.e > e); if (cross) e = cross.e;
       const day = at(s, { weekday: "short" }), h = at(s, { hour: "numeric" }).replace(" ", "").toLowerCase();
-      labels.push(prevDay !== null && day !== prevDay ? day : h); prevDay = day;
+      labels.push(prevDay !== null && day !== prevDay ? { text: day, day: true } : h); prevDay = day;
       cols.push({ s, e });
       if (s < lastE) { const x = N.peak(NB, s, e); cells[k] = x ? { color: O.TIER[N.tierOf(x.v)] ? O.TIER[N.tierOf(x.v)].color : null, title: `up to ${Math.round(x.v)}% (${N.spanNote(x)})` } : null; }
       s = e;
     }
     window.__severeDash = { cols }; // test hook: the column spans (ms)
     const used = cells.length; // cells past the last step stay ended
-    $("dashStripBody").innerHTML = D.sourceStrip([{ name: "NBM", cells: cells.slice(0, used), endText: NB.state === "ok" ? "NBM run ends here" : NB.state === "not-covered" ? "not covered here" : "not available" }], { labels, now: 0 });
+    const endText = NB.state === "ok" ? "NBM run ends here" : NB.state === "not-covered" ? "not covered here" : "not available";
+    $("dashStripBody").innerHTML = D.sourceStrip([{ name: "NBM", cells: cells.slice(0, used), endText }], { labels, now: 0 });
+    /* legend: the page's own tier words and colours; the hatched and ended states spelled out (not only a tooltip) */
+    const sw = (cls, text, bg) => `<span><i class="sw ${cls}"${bg ? ` style="background:${bg};height:10px"` : ""}></i>${O.esc(text)}</span>`;
+    $("dashStripLegend").innerHTML = (NB.state === "ok"
+      ? ["normal", "monitor", "prepare", "action"].map((k) => sw("", O.TIER[k].word, O.TIER[k].color)).join("") + sw("dash-nd", "not available") + (used < cols.length ? sw("dash-end", endText) : "")
+      : sw("dash-end", endText));
     $("dashStrip").hidden = false;
   }
 

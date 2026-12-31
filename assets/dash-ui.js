@@ -56,7 +56,7 @@
     return `<div class="dash-row" data-dash="guidance" data-state="ok">${parts.join(" ")}</div>`; // spaces so the row reads as words, not run together
   }
 
-  /* D: rows [{ name, cells: [{ color | colors: [a, b], text?, title? } | null], endText? }], axis { labels: [...], now?, label? }.
+  /* D: rows [{ name, cells: [{ color | colors: [a, b], text?, title? } | null], endText? }], axis { labels: [text | { text, day }], now?, label? }; a day label stays visible on phones.
      label names the scrolling box (role=region) when the strip scrolls; without it the box gets no role and no name.
      text is a short visible code (S, R, FZRA, PL) so a type reads without colour or hover.
      null, or a cell without a usable #hex or var(--…) colour (or pair), inside a row = no data for that step (hatched). Steps after a row's last cell = its data has ended (marked,
@@ -78,7 +78,7 @@
       }
       return `<div class="strip-row dash-srow" ${cols} data-source="${esc(r.name)}"><span class="strip-name">${esc(r.name)}</span>${h}</div><!--/row-->`;
     };
-    const axisRow = `<div class="strip-row dash-axis" ${cols} aria-hidden="true"><span></span>${labels.map((l) => `<span class="dash-tick">${esc(l)}</span>`).join("")}</div>`;
+    const axisRow = `<div class="strip-row dash-axis" ${cols} aria-hidden="true"><span></span>${labels.map((l) => (l && typeof l === "object" ? `<span class="dash-tick${l.day ? " dash-day" : ""}">${esc(l.text)}</span>` : `<span class="dash-tick">${esc(l)}</span>`)).join("")}</div>`;
     /* with visible codes, keep 34 px a column and let the strip scroll in its own box (focusable) rather than clip them */
     const wide = list.some((r) => Array.isArray(r.cells) && r.cells.some((c) => c && has(c.text) && bgOf(c)));
     const region = wide && has(ax.label) ? ` role="region" aria-label="${esc(ax.label)}"` : ""; // named only by the page
@@ -109,10 +109,13 @@
     ".dash-when,.dash-agree{color:var(--muted)}.dash-why{flex-basis:100%}",
     ".strip-cell.dash-nd{background:repeating-linear-gradient(135deg,var(--nodata) 0 3px,transparent 3px 6px)}",
     ".strip-cell.dash-end{background:transparent;border-left:1px dashed var(--line)}",
+    /* legend swatches for the same two states (a page's own .legend .sw) */
+    ".sw.dash-nd{height:10px;background:repeating-linear-gradient(135deg,var(--nodata) 0 3px,transparent 3px 6px)}",
+    ".sw.dash-end{height:10px;background:transparent;border:1px dashed var(--muted)}",
     ".dash-strip.dash-wide{overflow-x:auto}",
     ".strip-cell.dash-tx{display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap;font:800 9px/1 var(--font-mono,monospace);color:#0b0f14;text-shadow:0 0 2px rgba(255,255,255,.7)}",
     ".dash-tick{font-size:10px;color:var(--muted);overflow:hidden;white-space:nowrap}",
-    "@media (max-width:600px){.dash-axis .dash-tick{overflow:visible}.dash-axis .dash-tick:nth-child(2n+1){visibility:hidden}}",
+    "@media (max-width:600px){.dash-axis .dash-tick{overflow:visible}.dash-axis .dash-tick:nth-child(2n+1):not(.dash-day){visibility:hidden}}",
   ].join("\n");
   function ensureStyle(doc) {
     const d = doc || (typeof document !== "undefined" ? document : null);

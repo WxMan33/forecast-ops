@@ -70,7 +70,8 @@ async function open(browser, base, query, file, viewport = { width: 1366, height
     const off = document.getElementById('officialSpc'), nbm = document.getElementById('nbmSevere');
     return { freshShown: vis(document.getElementById('dashFresh')), chips, row: row ? { state: row.dataset.state, text: t(row) } : null,
       stripShown: vis(document.getElementById('dashStrip')), cells, ticks: [...document.querySelectorAll('#dashStripBody .dash-tick')].map(t),
-      line: t(document.getElementById('nbmSevereLine')), offBox: box(off), nbmBox: box(nbm), offHidden: off ? off.hidden : null,
+      legend: [...document.querySelectorAll('#dashStripLegend > span')].map((x) => ({ text: t(x), sw: (x.querySelector('i') || {}).className || '', bg: x.querySelector('i') ? getComputedStyle(x.querySelector('i')).backgroundColor : '' })),
+      line: t(document.getElementById('nbmSevereLine')), visTicks: [...document.querySelectorAll('#dashStripBody .dash-tick')].filter((x) => getComputedStyle(x).visibility !== 'hidden').map(t), offBox: box(off), nbmBox: box(nbm), offHidden: off ? off.hidden : null,
       sharedOfficial: !!document.querySelector('[data-dash="official"]'),
       guidanceInOfficial: !!(off && off.querySelector('[data-dash], #nbmSevereRows, [data-models]')),
       overflow: document.documentElement.scrollWidth > innerWidth + 1, modelsOff: vis(document.getElementById('modelsOff')), cols: (window.__severeDash || {}).cols || [] };
@@ -88,7 +89,7 @@ server.listen(0, '127.0.0.1', async () => {
     const ok = await open(browser, base, CVG, nbmFile(), undefined, 'severe-dash-desktop.png');
     check(ok.freshShown && ok.chips.length === 1 && ok.chips[0].state === 'fresh' && /^NBM \d\dZ$/.test(ok.chips[0].text), 'fresh run: one NBM chip with its cycle', JSON.stringify(ok.chips));
     check(ok.row && ok.row.state === 'ok' && /^Next 24 h up to 55% · HIGH Thu \d{1,2} (AM|PM)$/.test(ok.row.text), 'summary: the next-24-h peak and its tier word (55% → HIGH, the page tier word) and its hour, the card\'s own value', ok.row && ok.row.text);
-    check(/Next 24 h: up to 55%/.test(ok.line) && /not a warning/.test(ok.line), 'the NBM card keeps its own line and its not-a-warning note', ok.line.slice(0, 120));
+    check(/not a warning/.test(ok.line) && /not zero/.test(ok.line) && /Storm timing/.test(ok.line) && !/\d+%/.test(ok.line), 'the NBM card line keeps its note and link, without repeating the summary row\'s number (ws4)', ok.line.slice(0, 160));
     check(ok.stripShown && ok.cells.length === 12 && ok.ticks.length === 12, '72 h strip: 12 six-hour columns', `${ok.cells.length} cells, ${ok.ticks.length} ticks`);
     check(!!ok.cells[0] && /now/.test(ok.cells[0].cls), 'the first column holds now');
     /* no NBM value in two columns (ws4): each row of the file, hourly or window, overlaps exactly one column */
@@ -103,6 +104,8 @@ server.listen(0, '127.0.0.1', async () => {
     const colored = ok.cells.filter((c) => !/dash-end|dash-nd/.test(c.cls)), ended = ok.cells.filter((c) => /dash-end/.test(c.cls));
     check(colored.length >= 7 && colored.every((c) => /var\(--(normal|monitor|prepare|action)\)/.test(c.bg) && /^up to \d+% \(in (the hour|this \d h window)\)$/.test(c.title)), 'covered columns: coloured by the NBM tier, with the peak and its span', JSON.stringify(colored.slice(0, 3)));
     check(colored.some((c) => /--action/.test(c.bg)), 'the 55% hour colours its column High');
+    check(ok.legend.length >= 4 && ['LOW', 'MARGINAL', 'ELEVATED', 'HIGH'].every((w, i) => ok.legend[i] && ok.legend[i].text === w && ok.legend[i].bg && ok.legend[i].bg !== 'rgba(0, 0, 0, 0)'), 'the strip has a legend: the page\'s tier words, each with its colour swatch (ws4)', JSON.stringify(ok.legend.map((x) => x.text)));
+    check(ok.legend.some((x) => x.text === 'not available' && /dash-nd/.test(x.sw)) && ok.legend.some((x) => x.text === 'NBM run ends here' && /dash-end/.test(x.sw)), 'the legend shows the hatched "not available" and the end marker as visible text, not only a tooltip (ws4)', JSON.stringify(ok.legend.map((x) => x.text)));
     check(ended.length >= 2 && ended.every((c) => !c.bg && /NBM run ends here/.test(c.title)) && ok.cells.findIndex((c) => /dash-end/.test(c.cls)) === ok.cells.length - ended.length, 'columns past the run\'s end are marked as ended, never coloured or zero, and only at the end', JSON.stringify(ok.cells.map((c) => c.cls)));
     check(ok.ticks.some((x) => /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/.test(x)) && ok.ticks.every((x) => /^(\d{1,2}(am|pm)|Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/.test(x)), 'axis: local hours, with the day name at each midnight', ok.ticks.join(' '));
     /* layout: official card beside the guidance summary, separate boxes; the shared official card is not used here */
@@ -123,6 +126,7 @@ server.listen(0, '127.0.0.1', async () => {
       check(r.chips.length === 1 && r.chips[0].state === chip && (chip === 'stale' ? / · STALE$/ : / · MISSING$/).test(r.chips[0].text), `${label}: the chip says ${chip.toUpperCase()}`, JSON.stringify(r.chips));
       check(r.row && r.row.state !== 'ok' && rowText.test(r.row.text) && !/\d+%/.test(r.row.text), `${label}: the summary says so, no percentage`, r.row && r.row.text);
       check(r.stripShown && r.cells.length === 12 && r.cells.every((c) => /dash-end/.test(c.cls) && !c.bg), `${label}: the strip is ended throughout, never coloured or zero`, JSON.stringify(r.cells.slice(0, 2)));
+      check(r.legend.some((x) => rowText.test(x.text) && /dash-end/.test(x.sw)) && !r.legend.some((x) => /^(LOW|MARGINAL|ELEVATED|HIGH)$/.test(x.text)), `${label}: the legend names the ended state, no tier colours`, JSON.stringify(r.legend.map((x) => x.text)));
       check(/Not an all-clear/.test(r.line), `${label}: the card line still says it is not an all-clear`, r.line.slice(0, 120));
       check(r.errors.length === 0 && r.om.length === 0, `${label}: no page errors, no Open-Meteo`, r.errors.join(' | '));
     }
@@ -131,6 +135,7 @@ server.listen(0, '127.0.0.1', async () => {
     const ph = await open(browser, base, CVG, nbmFile(), { width: 360, height: 800 }, 'severe-dash-phone360.png');
     check(ph.offBox && ph.nbmBox && ph.nbmBox.y >= ph.offBox.y + ph.offBox.h - 1, '360 px phone: the guidance summary stacks under the official card', JSON.stringify({ off: ph.offBox, nbm: ph.nbmBox }));
     check(!ph.overflow && ph.stripShown && ph.cells.length === 12, '360 px phone: no sideways scroll; the strip fits');
+    check(ph.visTicks.some((x) => /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/.test(x)), '360 px phone: the day names stay visible on the axis (ws4)', ph.visTicks.join(' '));
 
     /* private opt-in keeps its own layout */
     const own = await open(browser, base, CVG + '&data=personal', nbmFile());

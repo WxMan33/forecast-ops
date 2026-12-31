@@ -84,7 +84,7 @@ async function open(browser, base, page, query, file, viewport = { width: 1280, 
     const vis = (el) => !!(el && el.offsetParent), txt = (el) => ((el || {}).textContent || '').replace(/\s+/g, ' ').trim();
     return { nbmShown: vis(document.getElementById('nbmThunder')), rows: [...document.querySelectorAll('#nbmThunderTable tbody tr')].map((r) => ({ t: txt(r), win: r.hasAttribute('data-window') })),
       msg: txt(document.getElementById('nbmThunderMsg')), headline: txt(document.getElementById('headline')),
-      sevShown: vis(document.getElementById('nbmSevere')), sev: txt(document.getElementById('nbmSevereLine')), body: txt(document.body),
+      sevShown: vis(document.getElementById('nbmSevere')), sev: txt(document.getElementById('nbmSevere')), body: txt(document.body),
       hscroll: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 };
   });
   await ctx.close();
@@ -121,7 +121,7 @@ else server.listen(0, '127.0.0.1', async () => {
     check(phone.nbmShown && phone.rows.length >= 30 && !phone.hscroll, 'Storm timing on a phone: table shown, no sideways scroll', JSON.stringify({ n: phone.rows.length, h: phone.hscroll }));
     /* Severe, public */
     const s = await open(browser, base, 'severe.html', CVG, live);
-    check(s.sevShown && /up to 55%\s*HIGH/.test(s.sev) && /model guidance/i.test(s.sev) && /not a warning/.test(s.sev) && /Storm timing/.test(s.sev), 'Severe (public, CVG): next-24 h NBM peak with its tier, model guidance, link to Storm timing', s.sev);
+    check(s.sevShown && /up to 55%\s*(·\s*)?HIGH/.test(s.sev) && /model guidance/i.test(s.sev) && /not a warning/.test(s.sev) && /Storm timing/.test(s.sev), 'Severe (public, CVG): next-24 h NBM peak with its tier, model guidance, link to Storm timing', s.sev);
     const sf = await open(browser, base, 'severe.html', NYC, live);
     check(sf.sevShown && /not covered here/.test(sf.sev) && /Not an all-clear/.test(sf.sev) && !/%/.test(sf.sev), 'Severe, New York: "not covered here", not an all-clear', sf.sev);
     check(s.om.length === 0 && sf.om.length === 0 && s.errors.length === 0 && sf.errors.length === 0, 'Severe: no Open-Meteo request, no page errors', JSON.stringify({ a: s.errors, b: sf.errors }));
