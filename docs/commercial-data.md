@@ -1,5 +1,7 @@
 # Commercial data profile: what Model Blend, Winter and Home contact
 
+The one licence table for every customer page and proxy is `docs/product-licence.md`, generated from the licence register by `tools/product-licence.js` and checked by `tools/product-hosts-check.js`.
+
 With `?data=commercial`, Model Blend and Winter make **no Open-Meteo request of any kind**: no model, ensemble or
 run-time call, and no trend archive (that archive is built from Open-Meteo runs). These are every outside host they
 contact, from a browser trace of each page at CVG on 2026-12-29 (Chicago and Denver add none). Keep this table in step
