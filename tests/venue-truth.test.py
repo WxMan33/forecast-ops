@@ -437,6 +437,8 @@ check("bracket at MRMS cadence: 10 min wet + one missing frame after -> hit (bot
 f, w = sr("0" * 20, drop=(9,))
 check("bracket: a dry window with one missing step stays unknown (unchanged, strict)", E.rain_outcome(f, w, 360)["outcome"] == "unknown")
 check("bracket: _missing puts one frame per missing step, at a + cadence", E._missing([(0, 0.0), (720, 0.0)], (0, 1080), 360) == [360])
+check("bracket: _missing places an off-grid gap's missing frame at a + cadence, not b - cadence (ws9)",
+      E._missing([(0, 0.0), (540, 0.0)], (0, 900), 360) == [360])
 check("bracket: _missing covers uncovered edges: t0, and last + cadence", E._missing([(720, 0.0)], (0, 1440), 360) == [0, 1080])
 check("bracket: _missing: nothing for gaps and edges of exactly one cadence", E._missing([(0, 0.0), (360, 0.0)], (0, 720), 360) == [])
 check("bracket: _fillings enumerates 2**k fillings (k = 2 -> 4 runs; k = 0 -> the series itself)",
