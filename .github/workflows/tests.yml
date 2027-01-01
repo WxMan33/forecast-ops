@@ -258,6 +258,8 @@ jobs:
           node tools/threats-radar-credit-check.js
       - name: Severe and Storm timing public pages (no Open-Meteo; model guidance only with ?data=personal; NOAA NBM thunder chance; NWS alerts URLs NWS accepts; Severe dashboard layout)
         run: npm install --no-save playwright@1.48.2 && npx playwright install chromium && node tools/severe-public-check.js && node tools/nbm-thunder-check.js && node tools/alerts-url-check.js && node tools/severe-dash-check.js
+      - name: Product hosts each have a licence row (docs/product-licence.md, generated from the licence register; HOLD hosts reported; offline)
+        run: node tools/product-hosts-check.js
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
