@@ -447,7 +447,7 @@
   const ecmwfCreditHtml = () => `Based on data and products of ${ecmwfLink(ECMWF_URL, "ECMWF")} (${ecmwfLink(CC_BY_URL, "CC BY 4.0")}, modified)`;
   /* the full terms in a Details (a block: put it after a paragraph, never inside one) */
   const ecmwfTermsHtml = (cls = "ecmwf-terms") => `<details class="${cls}"><summary>ECMWF terms</summary><p>${ECMWF_TERMS.replace("Source: www.ecmwf.int.", `Source: ${ecmwfLink(ECMWF_URL, "www.ecmwf.int")}.`).replace(`(${CC_BY_URL})`, `(${ecmwfLink(CC_BY_URL, CC_BY_URL)})`)}</p></details>`;
-  const OpsData = { ECMWF_CREDIT, ECMWF_TERMS, ECMWF_URL, CC_BY_URL, ecmwfCreditHtml, ecmwfTermsHtml, getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, nwsAxis, nwsZone, commercial, commercialFor, RRFS_FEED, restricted, pointsUrl, withAxis, directRrfsResponse, loadDirectRrfs };
+  const OpsData = { validZone, ECMWF_CREDIT, ECMWF_TERMS, ECMWF_URL, CC_BY_URL, ecmwfCreditHtml, ecmwfTermsHtml, getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, nwsAxis, nwsZone, commercial, commercialFor, RRFS_FEED, restricted, pointsUrl, withAxis, directRrfsResponse, loadDirectRrfs };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsData;
   root.OpsData = OpsData;
 })(typeof self !== "undefined" ? self : globalThis);

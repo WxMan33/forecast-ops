@@ -19,6 +19,15 @@
   const FLAGS = ["rain_flag", "snow_flag", "freezing_rain_flag", "ice_pellets_flag"];
   const kmTo = (w, p) => Math.hypot((w.lat - p.lat) * 111.2, (w.lon - p.lon) * 111.2 * Math.cos((w.lat * Math.PI) / 180));
   const siteNear = (f, w) => (f && f.points || []).find((p) => kmTo(w, p) <= 3);
+  /* The zone when the NWS gave none (its points lookup failed): never guessed (not the browser's, not Eastern by default).
+     The picked venue's own zone, else our public site's zone when a loaded point file has the site within 3 km, else
+     null: times then stay in UTC and say the zone is unknown (FOLD.tzUnknown). P12. */
+  const SITE_ZONE = { cvg: "America/New_York", den: "America/Denver" };
+  const zoneFor = (files, where, ownTz) => {
+    if (ownTz) return ownTz;
+    for (const f of files || []) { const p = siteNear(f, where); if (p && SITE_ZONE[p.id]) return SITE_ZONE[p.id]; }
+    return null;
+  };
   const runFresh = (f, maxH, now) => { const i = Date.parse(f && f.cycle), g = Date.parse(f && f.generatedAt); return Number.isFinite(i) && Number.isFinite(g) && now - i <= maxH * H && i <= now && g <= now + 5 * 60e3; };
 
   /* one point file -> { pay } or { why }. A file not published yet (404) or not answering is "not published yet" / "did not answer" */
@@ -138,6 +147,11 @@
       const holes = []; let m = b.s; known.forEach((x) => { if (x.s > m) holes.push({ s: m, e: x.s }); m = Math.max(m, x.e); }); if (m < b.e) holes.push({ s: m, e: b.e });
       when.nbmGap = holes; break;
     }
+    /* an hourly onset at the window's start whose previous hour also has snow was already under way when the window opened:
+       onsetIn only sees values inside the block, so the start clips it; flag it so the lead marks it (ws13's QA, P12.5). Every
+       onset onTxt words: the snow sources and NWS ice (ws4); the guidance ice lines (iceParts) are P27 */
+    const started = (o, ivs) => (o && o.exact && o.s === r.total.s && (ivs || []).some((y) => y.e === o.s && y.e - y.s <= H && y.v > 0) ? { ...o, under: true } : o);
+    when.nwsSnow = started(when.nwsSnow, r.iv && r.iv.nwsSnow); when.nwsIce = started(when.nwsIce, r.iv && r.iv.nwsIce); when.nbm = started(when.nbm, r.iv && r.iv.nbm); when.hrrr = started(when.hrrr, r.iv && r.iv.hrrr);
     const peak = (key) => { if (!r.odds) return null; let best = null;
       r.odds.rows.forEach((x) => { const v = !x.pastRun && x.v && x.v[key]; if (typeof v === "number" && (!best || v > best.v)) best = { v, s: x.s, e: x.e }; }); return best; };
     const oddsReach = r.odds ? Math.max(r.total.s, ...r.odds.rows.filter((x) => x.v && !x.pastRun).map((x) => x.e)) : null;
@@ -178,11 +192,12 @@
     return t.exact || Math.abs(t.upper - t.lower) < (d === 2 ? 0.005 : 0.05) ? f(t.lower) : `${f(t.lower)}–${f(t.upper)}`; };
   /* "Sun 1 AM" / "1 AM", built from the parts so every browser writes the same: older ICU (Chromium 130, CI's) puts a comma
      after the weekday ("Sun, 1 AM") and some put a narrow no-break space before AM */
-  const when = (m, tz, withDay) => { const p = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: withDay ? "short" : undefined, hour: "numeric" }).formatToParts(new Date(m));
+  /* tz null: the location's zone is unknown; times are in UTC and labelled so */
+  const when = (m, tz, withDay) => { const p = new Intl.DateTimeFormat("en-US", { timeZone: tz || "UTC", weekday: withDay ? "short" : undefined, hour: "numeric" }).formatToParts(new Date(m));
     const v = (t) => (p.find((x) => x.type === t) || {}).value || "";
     return [withDay ? v("weekday") : "", v("hour"), v("dayPeriod")].filter(Boolean).join(" "); };
-  const day = (m, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(m));
-  const zone = (m, tz) => { try { return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(m)).find((x) => x.type === "timeZoneName").value; } catch (e) { return tz; } };
+  const day = (m, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz || "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(m));
+  const zone = (m, tz) => { if (!tz) return FOLD.tzUnknown; try { return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(m)).find((x) => x.type === "timeZoneName").value; } catch (e) { return tz; } };
   const span = (b, tz) => `${when(b.s, tz, true)} – ${when(b.e, tz, day(b.s, tz) !== day(b.e, tz))}`;
   const NA = (what, why, head = "Not in our data yet.") => /* a plain data-availability label (Brad, #261 preview), never "plan" */ `<p class="msg unavail"><b>${head}</b> ${esc(what)} ${esc(why)}</p>`;
   const NOT_AVAILABLE = {
@@ -237,7 +252,9 @@
     const iceWords = [...new Set(L.ice.map((x) => x.what))], iceSrcs = [...new Set(L.ice.map((x) => x.src))];
     const iceHead = iceWords.length ? `, and ${esc(iceWords.join(" and "))} ${iceWords.length > 1 ? "show" : "shows"} in ${esc(iceSrcs.join(" and "))}` : "";
     const iceParts = () => L.ice.map((x) => `${esc(x.what)} ${span(x, tz)} ${esc(zone(x.s, tz))} (${esc(x.src)}; no ice amount)`);
-    const onTxt = (what, o, official) => (o.exact ? `${what} from ${at(o.s)}` : `${what} ${official ? "forecast" : "possible"} ${span(o, tz)} ${esc(zone(o.s, tz))}`);
+    /* src goes in the brackets after it, with any note; a window that began before the page's window opens is named in full and
+       marked "already under way", never clipped (P10, ws3's note) */
+    const onTxt = (what, o, official, src, note = "") => `${o.exact ? `${what} from ${at(o.s)}` : `${what} ${official ? "forecast" : "possible"} ${span(o, tz)} ${esc(zone(o.s, tz))}`} (${src}${o.s < r.total.s || o.under ? "; already under way" : ""}${note})`;
     const gapTxt = L.when.nbmGap && L.when.nbmGap.length ? `; no value for ${L.when.nbmGap.map((g) => span(g, tz)).join(", ")} ${esc(zone(L.when.nbmGap[0].s, tz))}` : "";
     /* never an all-clear past what the sources cover: dry is said only through the furthest amount source's reach */
     if (!L.wet && L.signs.length) {
@@ -257,11 +274,11 @@
          what the others show ("HRRR shows snow; NBM none") */
       const nwsTxt = r.nwsOk && r.nwsReach ? `none in the official NWS forecast${r.nwsReach < r.total.e ? ` through ${at(r.nwsReach)}` : ""}` : "the official NWS forecast isn't available";
       const nb = L.when.nbm, hr = L.when.hrrr, who = [nb && "NBM", hr && "HRRR"].filter(Boolean).join(" and ");
-      const parts = [nb ? `${onTxt("snow", nb)} (NBM guidance${gapTxt})` : r.used.nbm && r.nbmReach ? `none in NBM guidance${r.nbmReach < r.total.e ? ` through ${at(r.nbmReach)}` : ""}` : "",
-        hr ? `${onTxt("snow", hr)} (HRRR guidance)` : r.iv && r.iv.hrrr && r.reach ? `none in HRRR guidance${r.reach < r.total.e ? ` through ${at(r.reach)}` : ""}` : ""].filter(Boolean);
+      const parts = [nb ? onTxt("snow", nb, false, "NBM guidance", gapTxt) : r.used.nbm && r.nbmReach ? `none in NBM guidance${r.nbmReach < r.total.e ? ` through ${at(r.nbmReach)}` : ""}` : "",
+        hr ? onTxt("snow", hr, false, "HRRR guidance") : r.iv && r.iv.hrrr && r.reach ? `none in HRRR guidance${r.reach < r.total.e ? ` through ${at(r.reach)}` : ""}` : ""].filter(Boolean);
       out.push(`<p class="wc-lead" data-lead="${nb ? "wet-nbm" : "wet-hrrr"}"><b>Snow shows in ${who} guidance in this window${iceHead}</b> (${winTxt}): ${[...parts, ...iceParts()].join("; ")}; ${nwsTxt}.</p>`);
     } else {
-      const starts = [L.when.nwsSnow != null ? `${onTxt("snow", L.when.nwsSnow, true)} (NWS)` : "", L.when.nwsIce != null ? `${onTxt("ice", L.when.nwsIce, true)} (NWS)` : "", L.when.nbm != null && !(L.when.nwsSnow && L.when.nbm.s === L.when.nwsSnow.s && L.when.nbm.e === L.when.nwsSnow.e) ? `${onTxt("snow", L.when.nbm)} (NBM guidance${gapTxt})` : "", L.when.hrrr != null ? `${onTxt("snow", L.when.hrrr)} (HRRR guidance)` : ""].filter(Boolean);
+      const starts = [L.when.nwsSnow != null ? onTxt("snow", L.when.nwsSnow, true, "NWS") : "", L.when.nwsIce != null ? onTxt("ice", L.when.nwsIce, true, "NWS") : "", L.when.nbm != null && !(L.when.nwsSnow && L.when.nbm.s === L.when.nwsSnow.s && L.when.nbm.e === L.when.nwsSnow.e) ? onTxt("snow", L.when.nbm, false, "NBM guidance", gapTxt) : "", L.when.hrrr != null ? onTxt("snow", L.when.hrrr, false, "HRRR guidance") : ""].filter(Boolean);
       out.push(`<p class="wc-lead" data-lead="wet"><b>Snow or ice is forecast in this window${iceHead}</b> (${winTxt}): ${[...starts, ...iceParts()].join("; ")}.</p>`);
     }
     const amts = [!r.nwsOk ? `<li><b>Official NWS forecast:</b> not available (${esc(r.nwsReason || "no answer")}).</li>`
@@ -313,6 +330,7 @@
     ended: (name, t) => (name === "NWS" ? `NWS: no forecast after ${t}.` : `${name}: no data after ${t} (its run ends there).`),
     noType: (when, srcs) => `${when}: no precipitation type from ${listOr(srcs)}. That isn't a forecast of no precipitation; see amounts.`,
     nwsNa: "NWS forecast not available",
+    tzUnknown: "UTC: the location's time zone is unknown",
     openOdds: "Show all 6-hour periods", openBlocks: "Show each block", close: "Hide them",
   };
   /* rows: [{ html, key }] in order; key null = never folds. A run of 2+ rows with the same key becomes one summary row
@@ -475,7 +493,7 @@
       + `<p class="msg" style="margin:6px 0 0">No Open-Meteo request is made on this profile. A source that isn't available is named, never replaced from another provider.</p>`;
   }
 
-  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, ODDS_BINS, oddsHeatHtml, runTotals, RUN_SUB, span, typeStrip, TYPE_CODE, when, FOLD, lead, leadHtml, LEAD_SCOPE, LEAD_DEPTH, sourcesHtml, NOT_AVAILABLE };
+  const WinterCommercial = { SOURCES, siteNear, zoneFor, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, ODDS_BINS, oddsHeatHtml, runTotals, RUN_SUB, span, typeStrip, TYPE_CODE, when, FOLD, lead, leadHtml, LEAD_SCOPE, LEAD_DEPTH, sourcesHtml, NOT_AVAILABLE };
   if (typeof module !== "undefined" && module.exports) module.exports = WinterCommercial;
   root.WinterCommercial = WinterCommercial;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -252,6 +252,9 @@
     store.set("ops_cvg_default_v1", true);
   }
   let loc = startupLocation || store.get("ops_loc", DEFAULT_LOC);
+  /* a link to the saved point (pages link with ?lat=&lon=) keeps that point's own zone (saved, or the venue picked there); any other point has none */
+  { const kept = store.get("ops_loc", null), r4 = (x) => +(+x).toFixed(4);
+    if (startupLocation && kept && typeof kept.tz === "string" && r4(startupLocation.lat) === r4(kept.lat) && r4(startupLocation.lon) === r4(kept.lon)) loc = { ...loc, tz: kept.tz }; }
   if (!EMBED) store.set("ops_loc", loc); // an embedded page (the Overview's threats map) shows its own venue without moving the saved point
   const locListeners = [];
   let keepProfile = true; // O.shell(…, {keepProfile: false}): this page's own address never carries ?data= (Severe, #257)
@@ -270,6 +273,10 @@
   }
   function setLocation(next) {
     loc = { name: next.name, lat: +(+next.lat).toFixed(4), lon: +(+next.lon).toFixed(4) };
+    /* tz: the point's own zone, kept with that point only: a saved location's, or a venue picked from search (venue-search.js,
+       by its state); coordinates, GPS or a city have none. Pages read it only where no NWS zone came back (Model Blend and the
+       Overview through nwsAxis; Winter, P12), and only an IANA zone (OpsData.validZone). */
+    if (typeof next.tz === "string" && next.tz) loc.tz = next.tz;
     if (!EMBED) store.set("ops_loc", loc);
     showLocation();
     locListeners.forEach((f) => f(loc));
@@ -391,7 +398,7 @@
           : `<p class="msg">No venue or address matches “${esc(q)}”. Try the full venue name with its city, or a street address.</p>`) + attr;
         $("locResults").querySelectorAll("[data-v]").forEach((b) => b.addEventListener("click", () => {
           const p = places[+b.dataset.v];
-          setLocation({ name: placeName(p), lat: +p.lat, lon: +p.lon });
+          setLocation(V.asLocation(p, placeName(p)));
           $("locResults").innerHTML = ""; $("locSearch").value = "";
         }));
       } catch (err) { if (g === gen) $("locResults").innerHTML = '<p class="msg err">Venue search is unavailable right now. Search a city, or enter coordinates under Coordinates &amp; GPS.</p>'; }

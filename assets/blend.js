@@ -336,11 +336,32 @@
   const endsAt = (r) => clock(r.accGap.ends);
   /* a day that starts after midnight (today, from the current hour) says where it starts; one the guidance stops inside, where it ends */
   const gapCell = (r) => !r.accGap.ends
-    ? `<td class="num"><span class="msg acc-gap" style="display:inline-block;line-height:1.2;font-size:12px" title="Day totals add the hours ending 1 AM through midnight; this day's forecast starts at ${clock(r.accGap.starts)}, so the earlier hours are not in it.">n/a<br><small>from ${clock(r.accGap.starts)}</small></span></td>`
-    : `<td class="num"><span class="msg acc-gap" style="display:inline-block;line-height:1.2;font-size:12px" title="Day totals add the hours ending 1 AM through midnight; this forecast ends at ${endsAt(r)}, so the last hour of the day is not in it.">n/a<br><small>ends ${endsAt(r)}</small></span></td>`;
+    ? `<td class="num"><span class="msg acc-gap" style="display:inline-block;line-height:1.2;font-size:12px" title="Day totals add the hours ending 1 AM through midnight; this day's forecast starts at ${clock(r.accGap.starts)}, so the earlier hours are not in it.">n/a<br><small>from ${clock(r.accGap.starts).replace(" ", "\u00a0")}</small></span></td>`
+    : `<td class="num"><span class="msg acc-gap" style="display:inline-block;line-height:1.2;font-size:12px" title="Day totals add the hours ending 1 AM through midnight; this forecast ends at ${endsAt(r)}, so the last hour of the day is not in it.">n/a<br><small>ends ${endsAt(r).replace(" ", "\u00a0")}</small></span></td>`;
   const gapTxt = (r) => (!r.accGap.ends ? `unavailable (forecast from ${clock(r.accGap.starts)})` : `unavailable (forecast ends ${endsAt(r)})`);
   /* no single number: a forecast window crosses midnight (ensemble chance), or the hourly gusts end inside the day */
+  /* P12.2: an ensemble chance over the span of windows ending this day (their edges miss local midnight): the span's real local
+     times by the number, its dates in the title; n of N members when some had a window missing */
+  const spanFmt = (sp, tz) => { const z = tz || "UTC", f = (m, o) => new Intl.DateTimeFormat("en-US", { timeZone: z, ...o }).format(new Date(m)),
+      wh = (m) => `${f(m, { weekday: "short" })} ${f(m, { hour: "numeric" })}`, // apart: an older ICU writes one call as "Thu, 5 PM" (ws4)
+      zn = new Intl.DateTimeFormat("en-US", { timeZone: z, timeZoneName: "short" }).formatToParts(new Date(sp.e)).find((x) => x.type === "timeZoneName").value;
+    return { short: `${f(sp.s, { hour: "numeric" })}–${f(sp.e, { hour: "numeric" })} ${zn}`, long: `the windows ending this day (${wh(sp.s)} to ${wh(sp.e)} ${zn})` }; };
+  const nOf = (c) => (c.total && c.members < c.total ? `${c.members} of ${c.total}` : `${c.members}`);
+  /* the systems actually counted (ws8): a day where one is dropped (ended, or a short-range one past its end) isn't read as the same blend */
+  const sysOf = (c) => { const n = (c.systems || []).map((id) => NAMES[id] || id); return n.length ? ` (${n.length > 1 ? n.join(" + ") : `${n[0]} only`})` : ""; };
+  /* the span is in the title and the row's details (touch), never a second line in the cell: Brad's dense table (3161d691), as
+     Broadcast PoP; data-chance-span carries it for checks */
+  const chanceCell = (c, tz) => { const sp = c.span ? spanFmt(c.span, tz) : null;
+    return `<span${sp ? ` data-chance-span="${O.esc(sp.short)}"` : ""} title="${O.esc(`Share of ${nOf(c)} ensemble members${sysOf(c)} with 0.01 in. or more ${sp ? `in ${sp.long}` : "this calendar day"}, weighted by system`)}">${O.pct5(c.v)}</span>`; };
+  const chanceTxt = (c, tz) => { const sp = c.span ? spanFmt(c.span, tz) : null; return `${O.pct5(c.v)} (${nOf(c)} members${sysOf(c)}${sp ? `; ${sp.long}` : ""})`; };
+  const fewWhy = (f, tz) => `Only ${f.members} of ${f.total} members have every window ${f.span ? `in ${spanFmt(f.span, tz).long}` : "this day"}: under half, so no chance is shown`;
   const openCell = `<span class="msg" data-chance-open title="A forecast window crosses midnight, so some members can't be counted for this day">—</span>`;
+  /* P12: a day the hourly chances stop inside: the highest before the end, marked "to <hour>" (a lower bound for the day) */
+  const popEnd = (r, tz) => { const z = tz || "UTC", h = (o) => new Intl.DateTimeFormat("en-US", { timeZone: z, ...o }).format(new Date(r.popPart.end));
+    return { short: `to ${h({ hour: "numeric" })}`, long: `${O.Data.commercial ? "NBM hourly chances" : "Hourly chances"} end ${h({ weekday: "short" })} ${h({ hour: "numeric" })} ${O.tzShort(z)}; the highest over the hours before that` }; };
+  const popCell = (r, tz) => { if (r.pop != null || !r.popPart) return O.pct5(r.pop); const e = popEnd(r, tz);
+    return `<span data-pop-partial title="${O.esc(e.long)}">${O.pct5(r.popPart.v)} <small class="msg">${O.esc(e.short)}</small></span>`; };
+  const popTxt = (r, tz) => { if (r.pop != null || !r.popPart) return O.pct5(r.pop); const e = popEnd(r, tz); return `${O.pct5(r.popPart.v)} (${e.short}: ${e.long})`; };
   const gustEndsCell = `<span class="msg" data-gust-ends title="Hourly data ends here: past it the models give gusts only every 3 or 6 hours, too coarse for a peak">—</span>`;
   const meter = (lvl) => `<span class="meter" aria-hidden="true">${[1, 2, 3].map((k) => `<i class="${k <= lvl ? "on" : ""}"></i>`).join("")}</span>`;
   const tz = () => data.tz;
@@ -487,7 +508,7 @@
     if (!data) return;
     const expandedDays=new Set([...$("daily").querySelectorAll('tr.detrow:not([hidden])')].map(r=>r.dataset.for));
     const expandedImpacts=new Set([...$("daily").querySelectorAll('tr.impact-detail:not([hidden])')].map(r=>r.id));
-    const rows = C.blend.dailyRows(data, W(), OPTS());
+    const rows = C.blend.dailyRows(data, W(), { ...OPTS(), daySpan: true }); // daySpan: the ens. chance over the windows ending each day (P12.2), labelled below
     data.rows = rows;
     const clock = window.ForecastClock.focus(C, data.tz, Date.now());
     displayClockKey = `${clock.day}|${clock.dayLead}|${clock.forward}|${clock.evening}`;
@@ -529,8 +550,11 @@
         more: (r) => (r.qpf != null && r.qpfWin && qpfRangeWide(r.qpfWin) ? `${f(r.qpf, 2, '"')}; † counting the 3/6-h window models: ${qpfRangeText(r.qpfWin)}` : null) },
       { l: ["Snow"], def: O.Data.commercial ? "Blended snowfall (each model's own published snowfall, never converted from rain amounts; not ground accumulation). Shown from 0.05\"." : "Blended snowfall (model snow at Open-Meteo's 7:1 ratio; not ground accumulation). Shown from 0.05\".", tier: 3, cell: (r) => r.sn == null && r.accGap ? gapCell(r) : `<td class="num">${r.sn != null && r.sn >= 0.05 ? f(r.sn, 1, '"') : "—"}</td>`, txt: (r) => r.sn == null && r.accGap ? gapTxt(r) : (r.sn != null && r.sn >= 0.05 ? f(r.sn, 1, '"') : "—") },
       { l: ["Ens. chance", "≥0.01″"], def: "Ensemble threshold chance: the weighted share of ECMWF ENS and GEFS members with at least 0.01 in. over this calendar day. Not the same as the maximum hourly PoP.", tier: 1,
-        cell: (r) => !r.chance && r.accGap ? gapCell(r) : `<td class="num">${r.chance ? `<span title="Share of ${r.chance.members} ensemble members with 0.01 in. or more this calendar day, weighted by system">${O.pct5(r.chance.v)}</span>` : r.chanceOpen ? openCell : "—"}</td>`, txt: (r) => !r.chance && r.accGap ? gapTxt(r) : (r.chance ? `${O.pct5(r.chance.v)} (${r.chance.members} members)` : r.chanceOpen ? "— (a forecast window crosses midnight)" : "—") },
-      { l: ["Max hourly", O.Data.commercial ? "NBM PoP" : "PoP"], def: O.Data.commercial ? "Highest hourly NBM PoP during the day: NBM's own chance of at least 0.01 in. in each hour. NBM gives hourly chances for the first 48 hours only, so later days show —. An hourly figure, not a chance for the whole day, and not comparable to the ensemble threshold chance." : "Highest hourly precipitation probability from the deterministic models during the day (blended). An hourly figure, not a chance for the whole day, and not comparable to the ensemble threshold chance.", tier: 3, cell: (r) => `<td class="num">${O.pct5(r.pop)}</td>`, txt: (r) => O.pct5(r.pop) },
+        cell: (r) => !r.chance && r.accGap ? gapCell(r) : `<td class="num">${r.chance ? chanceCell(r.chance, data.tz) : r.chanceFew ? `<span class="msg" data-chance-few title="${O.esc(fewWhy(r.chanceFew, data.tz))}">—</span>` : r.chanceOpen ? openCell : "—"}</td>`, txt: (r) => !r.chance && r.accGap ? gapTxt(r) : (r.chance ? chanceTxt(r.chance, data.tz) : r.chanceFew ? `— (${fewWhy(r.chanceFew, data.tz)})` : r.chanceOpen ? "— (a forecast window crosses midnight)" : "—"),
+        /* the span in the row's details (a title isn't reachable by touch), capped in width so its one-line length never widens the
+           dense table (rows stay at 40 px) */
+        more: (r) => (r.chance && r.chance.span ? `<span style="display:inline-block;max-width:44ch;white-space:normal">${O.esc(chanceTxt(r.chance, data.tz))}</span>` : null) },
+      { l: ["Max hourly", O.Data.commercial ? "NBM PoP" : "PoP"], def: O.Data.commercial ? "Highest hourly NBM PoP during the day: NBM's own chance of at least 0.01 in. in each hour. NBM gives hourly chances for the first 48 hours only: the day they stop in shows the highest before the end, marked “to” that hour (a lower bound for the day), and later days show —. An hourly figure, not a chance for the whole day, and not comparable to the ensemble threshold chance." : "Highest hourly precipitation probability from the deterministic models during the day (blended). An hourly figure, not a chance for the whole day, and not comparable to the ensemble threshold chance.", tier: 3, cell: (r) => `<td class="num">${popCell(r, data.tz)}</td>`, txt: (r) => popTxt(r, data.tz) },
       { l: ["Broadcast", "PoP"], def: "Experimental regional planning guidance: ensemble chance of ≥0.01 inch at a typical sampled location during this calendar day (remaining hours for today). Equal average of nine points spanning roughly 160 km, weighted between Euro ENS and GEFS. Not the chance of rain anywhere in the region. Timing and ≥0.5 inch/3 h heavier-burst signals are separate annotations. Partial data are labeled; no missing hour becomes dry.", tier: 2,
         cell:r=>{const b=window.BroadcastPoP.assess(data.broadcast,r.k,C,W(),R(),data.viewedAt);return `<td class="num" title="${O.esc(b?`${b.areaLabel}; ${b.points} points; ${b.systems.join(' + ')}${b.spanLabel?`; windows ${b.spanLabel}`:''}${b.heavyShare>=.2?'; heavier burst signal':''}; model guidance, not calibrated probability`:data.broadcast?'Regional ensemble guidance unavailable':'Regional ensemble guidance loading')}">${b?`<strong>${O.pct5(b.probability)}</strong><div class="msg">${O.esc([C.stats.roundProbability(b.probability)===0?"Mostly dry":b.timing,b.heavyShare>=.2?"burst":"",b.partial?`${b.systems[0]} only`:""].filter(Boolean).join(" · "))}</div>`:'<span class="msg">'+(data.broadcast?'n/a':'Loading…')+'</span>'}</td>`;},
         txt:r=>{const b=window.BroadcastPoP.assess(data.broadcast,r.k,C,W(),R(),data.viewedAt);return b?O.pct5(b.probability)+' · '+(C.stats.roundProbability(b.probability)===0?'Mostly dry':b.timing)+(b.heavyShare>=.2?' · heavier burst signal':'')+(b.partial?' · '+b.systems[0]+' only':'')+(b.spanLabel?' · '+b.spanLabel:''):'Regional guidance unavailable';}, more: true },
