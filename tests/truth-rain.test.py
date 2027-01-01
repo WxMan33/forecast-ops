@@ -157,6 +157,28 @@ check("glm_flashes: two files in one 20 s slot are refused",
                                    (T, T + 60), dec), R.IntegrityError))
 
 
+# ---- GLM quality flags: kept, and listed separately (ws8, #84) ----
+def qfile(flashes, flags):
+    d = json.loads(gfile(flashes))
+    d["flash_quality_flag"] = flags
+    return enc(d)
+
+
+A, B = (T + 5.0, *CVG), (T + 25.0, *CVG)
+fl, st, gm = R.glm_flashes({glm_name(T): qfile([A], [0]), glm_name(T + 20): qfile([B], [4])}, (T, T + 60), dec)
+check("glm flags: a flagged flash is kept in flashes and also listed as flagged", fl == [A, B] and gm["flagged"] == [B])
+fl, st, gm = R.glm_flashes({glm_name(T): qfile([A], [0]), glm_name(T + 20): gfile([B])}, (T, T + 60), dec)
+check("glm flags: any file without flags -> flagged is None (unknown, not 'none flagged')", gm["flagged"] is None and fl == [A, B])
+fl, st, gm = R.glm_flashes({glm_name(T): gfile([A]), glm_name(T + 20): qfile([B], [4])}, (T, T + 60), dec)
+check("glm flags: a file without flags before one with flags still gives None", gm["flagged"] is None)
+check("glm flags: all zero -> an empty list", R.glm_flashes({glm_name(T): qfile([A, B], [0, 0])}, (T, T + 60), dec)[2]["flagged"] == [])
+check("glm flags: a flag array of the wrong length is refused",
+      raises(lambda: R.glm_flashes({glm_name(T): qfile([A], [0, 1])}, (T, T + 60), dec), R.IntegrityError))
+check("glm flags: a non-integer flag is refused",
+      raises(lambda: R.glm_flashes({glm_name(T): qfile([A], [0.5])}, (T, T + 60), dec), R.IntegrityError)
+      and raises(lambda: R.glm_flashes({glm_name(T): qfile([A], [True])}, (T, T + 60), dec), R.IntegrityError))
+
+
 # ---- through the Loader: holdouts refused first, then preflight, then SHA, then decoding ----
 def sha(b):
     return hashlib.sha256(b).hexdigest()
@@ -182,7 +204,7 @@ out = R.venue_case(ld, "dev-1", CVG, (T, T + 60), dec_count, dec_count)
 check("venue_case: frames, flashes and file starts for M-16a, with both attributions",
       out["frames"] == [(T, 0.0)] and out["flashes"] == [] and out["file_starts"] == [T]
       and "Radar data: NOAA/NSSL MRMS. Data Source: Environment and Climate Change Canada." in out["meta"]["attribution"]
-      and any("not ground strokes" in a for a in out["meta"]["attribution"]))
+      and any("not ground strokes" in a for a in out["meta"]["attribution"]) and out["flagged"] is None)
 opened.clear()
 decoded.clear()
 check("venue_case: a holdout is refused before any file is opened or decoded",
