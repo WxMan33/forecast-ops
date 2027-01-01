@@ -184,29 +184,62 @@ def rain_outcome(frames, window, cadence_s=MRMS_NOMINAL_S):
     return {"outcome": "no_hit" if _fully_observed(frames, window, cadence_s) else "unknown", "episodes": []}
 
 
-def lightning_outcome(flashes, file_starts, venue, window):
+def _alert_times(c):
+    return [(a["start"], a["all_clear"]) for a in c["alerts"]]
+
+
+def lightning_outcome(flashes, file_starts, venue, window, flagged=None):
     """P0 outcome for lightning: 'hit' (>= 1 flash within the radius in the window), 'no_hit', or 'missing:glm_missing'.
-    There is no 'unknown': every 20 s GLM file must be present or the window is refused. Returns {'outcome', 'clearance'}."""
+    There is no 'unknown': every 20 s GLM file must be present or the window is refused.
+    flagged: the flashes (same (t, lat, lon) tuples, a sub-multiset of flashes) whose GLM quality flag is set, or None if the
+      reader had no flags. ALL flashes decide the outcome, flagged ones included (ws8: a false all-clear is the worse error).
+      Reporting only, never used to pick a rule: 'flagged_flashes' counts flagged flashes within the radius and window, and
+      'without_flagged' is the outcome with them removed, with 'flags_decide' True when that changes the outcome or any alert's
+      start or all-clear time. All three are None when flagged is None or the window is refused.
+    Returns {'outcome', 'clearance', 'flagged_flashes', 'without_flagged', 'flags_decide'}."""
     try:
         c = lightning_clearance(flashes, file_starts, venue, window)
     except DataGap as e:
-        return {"outcome": "missing:" + e.cause, "clearance": None}
-    return {"outcome": "hit" if c["alerts"] else "no_hit", "clearance": c}
+        return {"outcome": "missing:" + e.cause, "clearance": None, "flagged_flashes": None, "without_flagged": None,
+                "flags_decide": None}
+    out = {"outcome": "hit" if c["alerts"] else "no_hit", "clearance": c, "flagged_flashes": None, "without_flagged": None,
+           "flags_decide": None}
+    if flagged is None:
+        return out
+    rest = list(flashes)
+    for f in flagged:
+        if f not in rest:
+            raise ValueError("flagged flash %r is not among the flashes" % (f,))
+        rest.remove(f)
+    t0, t1 = window
+    out["flagged_flashes"] = sum(1 for ft, la, lo in flagged if t0 <= ft <= t1 and km((la, lo), venue) <= LIGHTNING_RADIUS_KM)
+    c2 = lightning_clearance(rest, file_starts, venue, window)
+    out["without_flagged"] = "hit" if c2["alerts"] else "no_hit"
+    out["flags_decide"] = out["without_flagged"] != out["outcome"] or _alert_times(c2) != _alert_times(c)
+    return out
 
 
 def evaluate_windows(items):
     """Run both truths over many venue windows and count refusals by cause (ws8: report the refusal rate per event; if GLM
     gaps refuse more than ~10% of windows, a later candidate narrows the refusal to windows touching the decision).
-    items: [{'event', 'venue', 'window', 'frames', 'flashes', 'files', optional 'cadence_s' (default MRMS_NOMINAL_S)}].
+    items: [{'event', 'venue', 'window', 'frames', 'flashes', 'files', optional 'cadence_s' (default MRMS_NOMINAL_S),
+             optional 'flagged' (flagged flashes, see lightning_outcome)}].
+    Per event, 'flagged_flashes' sums the flagged flashes near the venue and 'flags_decide' counts windows where removing them
+    would change the outcome or an alert time (reporting only); windows without flags (or refused) add to neither.
     The two truths are refused independently."""
     out = {"rain": [], "lightning": [], "refused": {"mrms_gap": 0, "glm_missing": 0}, "per_event": {}, "outcomes": []}
     for it in items:
         pe = out["per_event"].setdefault(it["event"], {"windows": 0, "rain_refused": 0, "lightning_refused": 0,
-                                                       "rain_outcomes": {}, "lightning_outcomes": {}})
+                                                       "rain_outcomes": {}, "lightning_outcomes": {},
+                                                       "flagged_flashes": 0, "flags_decide": 0})
         pe["windows"] += 1
         cad = it.get("cadence_s", MRMS_NOMINAL_S)
         ro = rain_outcome(it["frames"], it["window"], cad)["outcome"]
-        lo = lightning_outcome(it["flashes"], it["files"], it["venue"], it["window"])["outcome"]
+        lr = lightning_outcome(it["flashes"], it["files"], it["venue"], it["window"], it.get("flagged"))
+        lo = lr["outcome"]
+        if lr["flagged_flashes"] is not None:
+            pe["flagged_flashes"] += lr["flagged_flashes"]
+            pe["flags_decide"] += 1 if lr["flags_decide"] else 0
         out["outcomes"].append((it["event"], it["window"], ro, lo))
         pe["rain_outcomes"][ro] = pe["rain_outcomes"].get(ro, 0) + 1
         pe["lightning_outcomes"][lo] = pe["lightning_outcomes"].get(lo, 0) + 1

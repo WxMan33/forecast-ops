@@ -299,5 +299,43 @@ ev2 = E.evaluate_windows([{"event": "C", "venue": CVG, "window": grid("0" * 12)[
                            "flashes": [], "files": files(0, 12 * S6), "cadence_s": S6}])
 check("cadence: evaluate_windows passes an item's cadence_s", ev2["outcomes"][0][2] == "no_hit" and ev2["refused"]["mrms_gap"] == 0)
 
+# ---- flagged GLM flashes: kept, counted, and a reporting-only sensitivity (ws8, #84) ----
+lw = (0, 7200)
+fa, fb, ffar = (2400, *near), (3000, *near), (3100, *far)
+r = E.lightning_outcome([fa, fb, ffar], files(*lw), CVG, lw)
+check("flags: no flag data -> counts and sensitivity are None (unknown, not zero)",
+      r["flagged_flashes"] is None and r["without_flagged"] is None and r["flags_decide"] is None)
+r = E.lightning_outcome([fa, fb, ffar], files(*lw), CVG, lw, flagged=[])
+check("flags: no flagged flashes -> 0, same outcome, flags don't decide", r["flagged_flashes"] == 0 and r["without_flagged"] == "hit"
+      and r["flags_decide"] is False)
+r = E.lightning_outcome([fa], files(*lw), CVG, lw, flagged=[fa])
+check("flags: a flagged flash still makes a hit (kept)", r["outcome"] == "hit" and r["clearance"]["alerts"][0]["flashes"] == 1)
+check("flags: without it the window would be no_hit, so flags decide", r["without_flagged"] == "no_hit" and r["flags_decide"] is True
+      and r["flagged_flashes"] == 1)
+r = E.lightning_outcome([fa, fb], files(*lw), CVG, lw, flagged=[fb])
+check("flags: a flagged last flash that moves the all-clear decides, though the outcome is the same",
+      r["outcome"] == "hit" and r["without_flagged"] == "hit" and r["flags_decide"] is True
+      and r["clearance"]["alerts"][0]["all_clear"] == 3000 + 1800)
+r = E.lightning_outcome([fa, fb], files(*lw), CVG, lw, flagged=[fa])
+check("flags: a flagged first flash that moves the start decides", r["flags_decide"] is True)
+r = E.lightning_outcome([fa, fb, ffar], files(*lw), CVG, lw, flagged=[ffar])
+check("flags: a flagged flash outside the radius isn't counted and doesn't decide", r["flagged_flashes"] == 0 and r["flags_decide"] is False)
+r = E.lightning_outcome([fa, (9000, *near)], files(*lw), CVG, lw, flagged=[(9000, *near)])
+check("flags: a flagged flash outside the window isn't counted", r["flagged_flashes"] == 0 and r["flags_decide"] is False)
+r = E.lightning_outcome([(-60, *near), fa], files(*lw), CVG, lw, flagged=[(-60, *near)])
+check("flags: a flagged flash before t0 isn't counted", r["flagged_flashes"] == 0)
+r = E.lightning_outcome([fa, fa, fb], files(*lw), CVG, lw, flagged=[fa])
+check("flags: duplicate flashes are removed one for one", r["flagged_flashes"] == 1 and r["flags_decide"] is False)
+check("flags: a flagged flash that isn't among the flashes is refused", raises_value(lambda: E.lightning_outcome([fa], files(*lw), CVG, lw, flagged=[fb])))
+r = E.lightning_outcome([fa], [x for x in files(*lw) if x != 600], CVG, lw, flagged=[fa])
+check("flags: a refused window reports no flag counts", r["outcome"] == "missing:glm_missing" and r["flagged_flashes"] is None)
+ev3 = E.evaluate_windows([
+    {"event": "D", "venue": CVG, "window": lw, "frames": [(s, 0.0) for s in range(0, 7201, 120)], "flashes": [fa], "files": files(*lw), "flagged": [fa]},
+    {"event": "D", "venue": CVG, "window": lw, "frames": [(s, 0.0) for s in range(0, 7201, 120)], "flashes": [fa, fb], "files": files(*lw), "flagged": []},
+    {"event": "D", "venue": CVG, "window": lw, "frames": [(s, 0.0) for s in range(0, 7201, 120)], "flashes": [fa], "files": files(*lw)}])
+check("flags: evaluate_windows counts flagged flashes and deciding windows per event; the outcome still uses every flash",
+      ev3["per_event"]["D"]["flagged_flashes"] == 1 and ev3["per_event"]["D"]["flags_decide"] == 1
+      and ev3["per_event"]["D"]["lightning_outcomes"] == {"hit": 3})
+
 print("%d failed" % len(FAILS))
 sys.exit(1 if FAILS else 0)
