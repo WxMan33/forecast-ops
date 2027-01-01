@@ -71,13 +71,13 @@ function hrrrFile() { const H = 3600e3, init = Math.floor((NOW - 2.5 * H) / (6 *
 /* SYNTHETIC GEFS and ENS files with the Broadcast PoP ring (labelled; not a forecast): the CVG site and its eight 80-km
    ring points, 3 h precipitation windows, 40% of ENS and 20% of GEFS members wet from 10 AM to 1 PM Eastern on Nov 12 */
 const BP = require('../assets/broadcast-pop.js');
-function ringFile(model, n, wetShare) { const H = 3600e3, cycle = Date.parse('2026-11-11T12:00Z'), iso = (m) => new Date(m).toISOString().slice(0, 16) + 'Z', s0 = Date.parse('2026-11-12T15:00Z');
+function ringFile(model, n, wetShare, { cover = 56, wet = [] } = {}) { const H = 3600e3, cycle = Date.parse('2026-11-11T12:00Z'), iso = (m) => new Date(m).toISOString().slice(0, 16) + 'Z', s0 = Date.parse('2026-11-12T15:00Z');
   const dirs = ['sw', 's', 'se', 'w', 'e', 'nw', 'n', 'ne'], g = BP.grid(RRFS_AT), pts = g.map((p, i) => (i === 4 ? { id: 'cvg', ...RRFS_AT } : { id: 'cvg-r' + dirs[i < 4 ? i : i - 1], ...p }));
   const keys = Array.from({ length: n }, (_, i) => (model === 'gefs' && i === 0 ? 'control' : `member${String(model === 'gefs' ? i : i + 1).padStart(2, '0')}`));
   return { schema: 2, method: 'synthetic', note: 'SYNTHETIC test file, not a forecast', model, cycle: iso(cycle).replace('Z', ':00Z'), generatedAt: iso(cycle + 5 * H).replace('Z', ':00Z'), license: model === 'ens' ? 'CC-BY-4.0' : 'public-domain', attribution: model === 'ens' ? '© ECMWF, ECMWF open data (CC BY 4.0), source www.ecmwf.int (synthetic test values)' : 'NOAA GEFS (synthetic test values)',
     units: { precipitation: 'mm', temperature_2m: '°C' }, times: Array.from({ length: 57 }, (_, i) => iso(cycle + i * 3 * H)),
     points: pts.map((p) => ({ ...p, name: p.id, members: Object.fromEntries(keys.map((k, m) => [k, { hourly: { precipitation: Array(57).fill(null), ...(p.id === 'cvg' ? { temperature_2m: Array(57).fill(5) } : {}) }, intervals: { precipitation:
-      Array.from({ length: 56 }, (_, i) => cycle + i * 3 * H).map((s) => ({ s: iso(s), e: iso(s + 3 * H), v: s === s0 && m < Math.round(n * wetShare) ? 1 : 0 })) } }])) })) }; }
+      Array.from({ length: cover }, (_, i) => cycle + i * 3 * H).map((s) => ({ s: iso(s), e: iso(s + 3 * H), v: (s === s0 || wet.includes(iso(s))) && m < Math.round(n * wetShare) ? 1 : 0 })) } }])) })) }; }
 
 /* nws: 'grid' answers the NWS forecast grid with 503 (the points lookup and text forecast still answer); 'all' answers every
    api.weather.gov request with 503. saved: a saved location (with its own zone) instead of one in the address (link: and the
@@ -90,7 +90,8 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
     const u = new URL(r.request().url());
     const pm = /\/feeds\/points\/([a-z]+)-sites\.json$/.exec(u.pathname);
     if (pm) { st.points[pm[1]] = (st.points[pm[1]] || 0) + 1; const age = { nbm: 4, gefs: 8, ifs: 10 }[pm[1]];
-      if (ring && (pm[1] === 'ens' || pm[1] === 'gefs')) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(ringFile(pm[1], pm[1] === 'ens' ? 50 : 31, pm[1] === 'ens' ? .4 : .2)) });
+      if (ring && (pm[1] === 'ens' || pm[1] === 'gefs')) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(ringFile(pm[1], pm[1] === 'ens' ? 50 : 31, pm[1] === 'ens' ? .4 : .2,
+        ring === 'gefs-short' ? (pm[1] === 'gefs' ? { cover: 24 } : { wet: ['2026-11-16T06:00Z', '2026-11-17T00:00Z'] }) : {})) });
       if (pm[1] === 'nbm' && nbm) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(nbm) });
       /* aifs: age in hours of an AIFS file (the IFS fixture relabelled, SYNTHETIC as an AIFS run); without it AIFS is a 404 */
       if (pm[1] === 'aifs' && aifs != null) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ ...at('ifs', aifs), model: 'aifs', synthetic: 'IFS fixture relabelled as AIFS for tools/blend-commercial-check.js' }) });
@@ -290,6 +291,18 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
         check(both.length >= 3 && both.every((r) => r.ens === r.bc),
           `ring files: the ens. 0.01" span equals Broadcast PoP's on every day both show one, tooltip to tooltip (${both.map((r) => `${r.k.slice(5)} ${r.ens} = ${r.bc}`).join(' | ') || 'none'})`); }
       check(!st.errors.length, `ring files: no page errors ${st.errors.join(' | ')}`);
+      await ctx.close(); }
+    /* Broadcast PoP from one system (GEFS ends after 3 days, so later days are Euro ENS only): the note "Overnight / Evening ·
+       Euro ENS only" was one unbreakable line that made the column 264 px, and the page scrolled sideways from about 1240 to
+       1320 px (ws13, live after #335). It wraps only between its parts, and only when the table needs the room: every phone and
+       desktop width fits, and the note keeps every part (failed on bf209e42: sideways scroll at 1240-1320 px) */
+    { const { ctx, p } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { ring: 'gefs-short' });
+      const notes = await p.evaluate(() => [...document.querySelectorAll('#daily td[title*="egional"] .msg')].map((d) => d.textContent.replace(/\s+/g, ' ')));
+      const over = [];
+      for (const w of [320, 360, 375, 390, 414, 768, ...Array.from({ length: 18 }, (_, i) => 1100 + 20 * i)]) { await p.setViewportSize({ width: w, height: w < 800 ? 800 : 900 }); await p.clock.runFor(300);
+        const r = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: innerWidth })); if (r.sw > r.iw + 1) over.push(`${w}: ${r.sw}`); }
+      check(notes.some((x) => x === "Overnight / Evening · Euro ENS only") && !over.length,
+        `Broadcast PoP from one system: the note keeps every part, and no width (phones 320-414, 768, desktop 1100-1440 px) scrolls sideways (${over.join('; ') || 'none over'}; ${notes.join(' | ')})`);
       await ctx.close(); }
     { const { ctx, p, st, t } = await open(browser, base, sim.VENUES.cvg);
       check(st.meteo === 0, `downtown: no Open-Meteo request (${st.meteo})`);
