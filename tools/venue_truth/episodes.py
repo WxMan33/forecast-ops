@@ -7,6 +7,7 @@ Synthetic fixtures only until data; standard library only; no network.
 Times are UTC seconds. A data gap in the window refuses the whole window (fail closed): a dry or clear period is never invented.
 All thresholds are PROVISIONAL (ws8, #84): Brad-facing wording only after his approval.
 """
+import itertools
 import math
 
 # ---- provisional thresholds (ws8 M-16a spec; names are the contract, values may change) ----
@@ -24,6 +25,16 @@ MRMS_MAX_GAP_S = 2 * MRMS_NOMINAL_S  # 240 s: the MRMS default max gap
 LIGHTNING_RADIUS_KM = 16.0934  # 10 statute miles, inclusive
 CLEAR_AFTER_S = 30 * 60       # all-clear this long after the last nearby flash; a new flash restarts it
 GLM_FILE_S = 20               # GLM L2 LCFA files every 20 s; any missing one refuses the window
+MAX_FILL_K = 8                # ws8 note 5: at most 2**8 fillings of tolerated missing frames per window; more -> 'unknown'
+                              # (a compute cap, not a science threshold; counted as 'capped')
+
+
+class TooManyMissing(Exception):
+    """More than MAX_FILL_K tolerated missing frames in a window: not refused, but not enumerated (outcome 'unknown')."""
+
+    def __init__(self, k):
+        super().__init__("%d tolerated missing frames > MAX_FILL_K (%d)" % (k, MAX_FILL_K))
+        self.k = k
 
 
 class DataGap(Exception):
@@ -70,9 +81,87 @@ def _check_frames(frames, window, max_gap):
             raise DataGap("mrms_gap", "missing MRMS value at %d" % t)
 
 
+def _missing(frames, window, cadence_s):
+    """Times of the tolerated missing frames: one at a + cadence in each gap longer than the cadence (gaps over 2 x cadence
+    were refused, so a gap hides at most one frame), one at t0 if no frame is at or before t0 (the window start is then
+    unobserved, however short the span: ws12), and one at last + cadence if the end is uncovered for longer than the cadence
+    (the last frame stands for one cadence)."""
+    t0, t1 = window
+    ts = [t for t, _ in frames]
+    miss = [t0] if ts[0] > t0 else []
+    miss += [a + cadence_s for a, b in zip(ts, ts[1:]) if b - a > cadence_s]
+    if t1 - ts[-1] > cadence_s:
+        miss.append(ts[-1] + cadence_s)
+    return miss
+
+
+def _filled_series(frames, window, cadence_s):
+    """Every filling of the tolerated missing frames, each dry (0.0) or wet (RAIN_RATE_MM_H) (ws8 note 5, #84 8272623027):
+    2**k complete series [(t, rate)]. Refusals first (DataGap); TooManyMissing if k > MAX_FILL_K. With no missing frame, one
+    series (the frames themselves)."""
+    _check_frames(frames, window, _max_gap(cadence_s))
+    miss = _missing(frames, window, cadence_s)
+    if len(miss) > MAX_FILL_K:
+        raise TooManyMissing(len(miss))
+    return [sorted(list(frames) + list(zip(miss, fill))) for fill in itertools.product((0.0, RAIN_RATE_MM_H), repeat=len(miss))]
+
+
+def _fillings(frames, window, cadence_s):
+    """Episodes of every filling (see _filled_series): 2**k runs."""
+    return [_episodes(s, window, cadence_s) for s in _filled_series(frames, window, cadence_s)]
+
+
+def _cluster(runs, t1):
+    """Group the episodes of all runs that overlap in time. Returns [per-run episode lists] in time order."""
+    tagged = sorted(((e["start"], t1 if e["end"] is None else e["end"], i, e) for i, eps in enumerate(runs) for e in eps),
+                    key=lambda x: x[:3])
+    groups, hi = [], None
+    for s, e, i, ep in tagged:
+        if groups and s < hi:
+            hi = max(hi, e)
+        else:
+            groups.append([[] for _ in runs])
+            hi = e
+        groups[-1][i].append(ep)
+    return groups
+
+
+def _breaks(eps):
+    """The break structure of one run's episodes in a cluster: (gaps, splits between episodes)."""
+    return (tuple(g for e in eps for g in e["gaps"]), tuple((x["end"], y["start"]) for x, y in zip(eps, eps[1:])))
+
+
+def _merge(per):
+    """One episode from a cluster (ws8 note 5): a quantity is kept only if it is the same in every filling. An edge that
+    differs is censored (start = earliest, end = None); start_bounds / end_bounds give (earliest, latest) over the fillings
+    that have the episode, an end of None meaning not ended in the window; gaps are kept only if every filling has the same
+    ones; break_uncertain marks a break (gap or split) that differs; uncertain marks an episode missing from some filling."""
+    present = [eps for eps in per if eps]
+    allp = len(present) == len(per)
+    starts = [eps[0]["start"] for eps in present]
+    ends = [eps[-1]["end"] for eps in present]
+    same_start, same_end = allp and len(set(starts)) == 1, allp and len(set(ends)) == 1
+    known = [x for x in ends if x is not None]
+    same_breaks = allp and len({_breaks(eps) for eps in present}) == 1
+    return {"start": min(starts),
+            "end": ends[0] if same_end else None,
+            "gaps": list(present[0][0]["gaps"]) if same_breaks and len(present[0]) == 1 else [],
+            "onset_censored": any(eps[0]["onset_censored"] for eps in present) if same_start else True,
+            "end_censored": any(eps[-1]["end_censored"] for eps in present) if same_end else True,
+            "break_uncertain": not same_breaks,
+            "uncertain": not allp,
+            "start_bounds": (min(starts), max(starts)),
+            "end_bounds": (min(known) if known else None, None if len(known) < len(ends) else max(known))}
+
+
 def rain_episodes(frames, window, cadence_s=MRMS_NOMINAL_S):
     """frames: [(t, rate mm/h)] for one venue (rate from frame_rate), covering window = (t0, t1).
-    Returns [{'start', 'end', 'gaps': [(start, end)], 'onset_censored', 'end_censored'}].
+    Returns [{'start', 'end', 'gaps': [(start, end)], 'onset_censored', 'end_censored', 'break_uncertain', 'uncertain',
+              'start_bounds', 'end_bounds'}].
+    Tolerated missing frames are ENUMERATED (ws8 note 5, #84 8272623027, replacing note 4): the episode rules run on every
+    filling of the k missing frames (each dry or wet, 2**k runs), and only what all fillings agree on is kept (see _merge).
+    With no missing frame there is one run and nothing is flagged. Raises TooManyMissing if k > MAX_FILL_K.
+    The rules on one complete run:
       start: first wet frame of a run lasting >= ONSET_PERSIST_S (run = first wet frame to the first dry frame after it);
       end: first dry frame of a dry spell lasting >= END_DRY_S (None if still raining or not yet dry that long at t1);
       gaps: dry spells inside the episode lasting GAP_MIN_S (15 min) up to, not including, END_DRY_S;
@@ -83,8 +172,32 @@ def rain_episodes(frames, window, cadence_s=MRMS_NOMINAL_S):
       Frames before t0 are accepted (the edge check only needs one within 2 x cadence of t0), so an episode can start before
       t0; it is then onset_censored.
     Raises DataGap rather than inventing a dry period."""
-    max_gap = _max_gap(cadence_s)
-    _check_frames(frames, window, max_gap)
+    return [_merge(g) for g in _cluster(_fillings(frames, window, cadence_s), window[1])]
+
+
+def rain_determined(frames, window, fn, cadence_s=MRMS_NOMINAL_S):
+    """ws8 note 5: fn(episodes, series) -> a hashable value, evaluated on every filling: its episodes and its complete series
+    [(t, rate)] (tolerated missing frames filled dry 0.0 or wet RAIN_RATE_MM_H; each frame stands for [t, next frame)).
+    Returns that value if it is the same in every filling, else 'unknown'; 'unknown' if capped (k > MAX_FILL_K);
+    'missing:<cause>' if refused. For window quantities defined by the caller, on episodes or on steps (INC-1's "every step
+    dry" is a step quantity: one wet step is not an episode, so it needs the series)."""
+    try:
+        vals = {fn(_episodes(s, window, cadence_s), s) for s in _filled_series(frames, window, cadence_s)}
+    except DataGap as e:
+        return "missing:" + e.cause
+    except TooManyMissing:
+        return "unknown"
+    return vals.pop() if len(vals) == 1 else "unknown"
+
+
+def rain_contact_by(frames, window, lead_t, cadence_s=MRMS_NOMINAL_S):
+    """ws8 note 5: 'yes' if every filling has an arrival (episode start, a censored one included) at or before lead_t, 'no'
+    if none does, 'unknown' if mixed or capped, 'missing:<cause>' if refused. The exact minute may be open when 'yes'."""
+    return rain_determined(frames, window, lambda eps, _s: "yes" if any(e["start"] <= lead_t for e in eps) else "no", cadence_s)
+
+
+def _episodes(frames, window, cadence_s):
+    """The episode rules on one filling: a complete series with a frame at or before t0; frames already checked."""
     t0, t1 = window
     wet = [(t, r >= RAIN_RATE_MM_H) for t, r in frames]
     # runs of equal state: (state, start, end_exclusive) where end is the next run's start or t1
@@ -99,7 +212,8 @@ def rain_episodes(frames, window, cadence_s=MRMS_NOMINAL_S):
     for k, (w, a, b) in enumerate(runs):
         last = k == len(runs) - 1
         if cur is None:
-            if w and (b - a >= ONSET_PERSIST_S or (k == 0 and a <= t0 + max_gap)):
+            # k == 0: wet at the window start (every filling has a frame at or before t0): an onset-censored episode
+            if w and (b - a >= ONSET_PERSIST_S or k == 0):
                 cur = {"start": a, "end": None, "gaps": [], "onset_censored": a - t0 < END_DRY_S, "end_censored": False}
                 if last:
                     cur["end_censored"] = True
@@ -158,30 +272,29 @@ def lightning_clearance(flashes, file_starts, venue, window):
     return {"alerts": alerts, "clear_known_from": t0 + CLEAR_AFTER_S}
 
 
-def _fully_observed(frames, window, cadence_s):
-    """True when the window edges and every gap between frames are within the cadence."""
-    t0, t1 = window
-    ts = [t for t, _ in frames]
-    if ts[0] - t0 > cadence_s or t1 - ts[-1] > cadence_s:
-        return False
-    return all(b - a <= cadence_s for a, b in zip(ts, ts[1:]))
-
-
 def rain_outcome(frames, window, cadence_s=MRMS_NOMINAL_S):
     """P0 outcome for one venue window (ws8, #84): exactly one of
-      'hit'              >= 1 episode (a censored episode is still a hit; its onset_censored / end_censored flags say which time
-                         is unknown);
-      'no_hit'           fully observed (no gap or edge over cadence_s) and no episode;
-      'unknown'          not refused but not fully observed, and no episode in what was observed ("no episode seen" is not no_hit);
+      'hit'              >= 1 episode in every filling of the tolerated missing frames (ws8 note 5); a censored episode is
+                         still a hit, its onset_censored / end_censored flags say which time is unknown;
+      'no_hit'           fully observed (no missing frame: a frame at or before t0, every gap and the end within cadence_s) and
+                         no episode;
+      'unknown'          not refused but not fully observed, and no episode in any filling ("no episode seen" is not no_hit);
+                         or contact in some fillings only; or capped: more than MAX_FILL_K missing frames;
       'missing:<cause>'  refused (DataGap), e.g. missing:mrms_gap.
-    Returns {'outcome', 'episodes'}."""
+    Returns {'outcome', 'episodes', 'capped'}."""
     try:
-        eps = rain_episodes(frames, window, cadence_s)
+        runs = _fillings(frames, window, cadence_s)
     except DataGap as e:
-        return {"outcome": "missing:" + e.cause, "episodes": []}
-    if eps:
-        return {"outcome": "hit", "episodes": eps}
-    return {"outcome": "no_hit" if _fully_observed(frames, window, cadence_s) else "unknown", "episodes": []}
+        return {"outcome": "missing:" + e.cause, "episodes": [], "capped": False}
+    except TooManyMissing:
+        return {"outcome": "unknown", "episodes": [], "capped": True}
+    eps = [_merge(g) for g in _cluster(runs, window[1])]
+    if all(runs):
+        return {"outcome": "hit", "episodes": eps, "capped": False}
+    if any(runs):
+        return {"outcome": "unknown", "episodes": eps, "capped": False}
+    # one run = no missing frame = fully observed (every gap and the end within one cadence, a frame at or before t0)
+    return {"outcome": "no_hit" if len(runs) == 1 else "unknown", "episodes": [], "capped": False}
 
 
 def _alert_times(c):
@@ -226,15 +339,19 @@ def evaluate_windows(items):
              optional 'flagged' (flagged flashes, see lightning_outcome)}].
     Per event, 'flagged_flashes' sums the flagged flashes near the venue and 'flags_decide' counts windows where removing them
     would change the outcome or an alert time (reporting only); windows without flags (or refused) add to neither.
+    Rain windows with more than MAX_FILL_K tolerated missing frames are 'unknown' and counted as 'rain_capped' (ws8 note 5);
+    they add no entry to 'rain'.
     The two truths are refused independently."""
-    out = {"rain": [], "lightning": [], "refused": {"mrms_gap": 0, "glm_missing": 0}, "per_event": {}, "outcomes": []}
+    out = {"rain": [], "lightning": [], "refused": {"mrms_gap": 0, "glm_missing": 0}, "per_event": {}, "outcomes": [],
+           "rain_capped": 0}
     for it in items:
         pe = out["per_event"].setdefault(it["event"], {"windows": 0, "rain_refused": 0, "lightning_refused": 0,
                                                        "rain_outcomes": {}, "lightning_outcomes": {},
-                                                       "flagged_flashes": 0, "flags_decide": 0})
+                                                       "flagged_flashes": 0, "flags_decide": 0, "rain_capped": 0})
         pe["windows"] += 1
         cad = it.get("cadence_s", MRMS_NOMINAL_S)
-        ro = rain_outcome(it["frames"], it["window"], cad)["outcome"]
+        rr = rain_outcome(it["frames"], it["window"], cad)
+        ro = rr["outcome"]
         lr = lightning_outcome(it["flashes"], it["files"], it["venue"], it["window"], it.get("flagged"))
         lo = lr["outcome"]
         if lr["flagged_flashes"] is not None:
@@ -243,11 +360,14 @@ def evaluate_windows(items):
         out["outcomes"].append((it["event"], it["window"], ro, lo))
         pe["rain_outcomes"][ro] = pe["rain_outcomes"].get(ro, 0) + 1
         pe["lightning_outcomes"][lo] = pe["lightning_outcomes"].get(lo, 0) + 1
-        try:
-            out["rain"].append((it["event"], it["window"], rain_episodes(it["frames"], it["window"], cad)))
-        except DataGap as e:
-            out["refused"][e.cause] += 1
+        if ro.startswith("missing:"):
+            out["refused"][ro[len("missing:"):]] += 1
             pe["rain_refused"] += 1
+        elif rr["capped"]:
+            out["rain_capped"] += 1
+            pe["rain_capped"] += 1
+        else:
+            out["rain"].append((it["event"], it["window"], rr["episodes"]))
         try:
             out["lightning"].append((it["event"], it["window"], lightning_clearance(it["flashes"], it["files"], it["venue"], it["window"])))
         except DataGap as e:
