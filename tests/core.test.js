@@ -722,7 +722,8 @@ eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["met
     return { times, ms, tz, models: { gefs: { kind: "ens", n: 30, members: Array.from({ length: 30 }, (_, k) => mem(3, wet(k))) }, ecmwf_ens: { kind: "ens", n: 50, members: Array.from({ length: 50 }, () => mem(6, () => 0)) } } }; };
   for (const z of ["04", "05", "06"]) {
     const d = build(z), rows = C.blend.dailyRows(d, { gefs: 1, ecmwf_ens: 1 }), kept = fullDays(rows), dropped = rows.filter((r) => !kept.includes(r));
-    assert.ok(kept.length >= 1, `full days ${z}Z: at least one kept`); n++;
+    assert.ok(kept.length >= 2, `full days ${z}Z: at least two whole days kept on a 72 h axis`); n++;
+    assert.ok(rows.every((r, i) => !r.accGap || i === 0 || i === rows.length - 1), `full days ${z}Z: only the first or last day lacks its accumulation hours`); n++;
     assert.ok(kept.every((r) => (r.chance && r.chance.members >= 20 && r.chance.v >= 0 && r.chance.v <= 100) || r.chanceOpen === true), `full days ${z}Z: every kept day has a member chance or the open mark (${kept.map((r) => r.k + " " + (r.chance ? r.chance.v : r.chanceOpen)).join(", ")})`); n++;
     assert.ok(dropped.every((r) => r.accGap && r.chance == null && !r.chanceOpen), `full days ${z}Z: every dropped day is an accGap row with no chance`); n++;
   }
@@ -730,6 +731,10 @@ eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["met
   const d5 = build("05"), r5 = C.blend.dailyRows(d5, { gefs: 1, ecmwf_ens: 1 }), last = r5[r5.length - 1], g = C.time.dayGroups(d5.times).find((x) => x.k === last.k);
   eq([last.k, g.idx.length, C.time.hourOf(d5.times[g.idx[0]]), C.time.hourOf(d5.times[g.idx[g.idx.length - 1]]), !!last.accGap, last.chance], ["2027-01-03", 24, 0, 23, true, null], "full days 05Z: Jan 3 runs 00:00-23:00 but lacks the next midnight, so accGap and no chance");
   assert.ok(!fullDays(r5).includes(last), "full days 05Z: the rule drops Jan 3"); n++;
+  /* a product regression that marks a middle day accGap would be skipped by the selection alone: the edge rule catches it */
+  { const bad = r5.map((r, i) => (i === 1 ? { ...r, accGap: { ends: "x" }, chance: null, chanceOpen: false } : r));
+    assert.ok(!bad.every((r, i) => !r.accGap || i === 0 || i === bad.length - 1), "full days: a middle-day accGap fails the edge rule"); n++;
+    assert.ok(fullDays(bad).length < 2, "full days: and leaves fewer than two whole days"); n++; }
   /* and the open path is exercised: Jan 1 and Jan 2 share the wet window across Jan 2's midnight */
   eq(r5.filter((r) => r.chanceOpen).map((r) => r.k), ["2027-01-01", "2027-01-02"], "full days 05Z: a wet window across midnight leaves both days open, with the reason");
 }

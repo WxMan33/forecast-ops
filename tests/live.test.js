@@ -182,8 +182,13 @@ function writeSummary(status, error) {
        and at 05Z it runs 00:00-23:00 without the next midnight; both rows are "n/a" with the reason on the page, not a gap in
        the data (2027-01-03; ws0, ws2). tests/core.test.js holds the 04Z, 05Z and 06Z starts at a fixed clock */
     const fullRows = fullDays(er), full = new Set(fullRows.map((r) => r.k));
+    /* the selection trusts accGap, so hold accGap to where it can be true (ws13): only the axis's first or last day can lack
+       its accumulation hours, and a 72 h axis always holds at least two whole days. A middle day marked accGap fails here
+       instead of being skipped */
+    const gapAt = er.map((r, i) => (r.accGap ? i : -1)).filter((i) => i >= 0);
+    ok(gapAt.every((i) => i === 0 || i === er.length - 1), `blend ensembles: only the first or last day lacks its accumulation hours (${er.map((r) => `${r.k}${r.accGap ? " accGap" : ""}`).join(", ")})`);
+    ok(fullRows.length >= 2, `blend ensembles: at least two whole days on the 72 h axis (${[...full].join(", ")})`);
     ok(er.some((r) => r.hi != null), "blend ensembles: member-first daily highs computed");
-    ok(fullRows.length >= 1, `blend ensembles: at least one full day on the axis (${[...full].join(", ")})`);
     ok(fullRows.every((r) => (r.chance != null && r.chance.members >= 20 && r.chance.v >= 0 && r.chance.v <= 100) || r.chanceOpen === true),
       `blend ensembles: each full day has a member chance of precip, or is marked blank with the reason (${fullRows.map((r) => `${r.k} ${r.chance ? r.chance.v + " of " + r.chance.members : r.chanceOpen ? "blank: window crosses midnight" : "null"}`).join("; ")})`);
     /* blank is allowed only where it can be true: ensChance leaves a day open only when a member's window carries precipitation
