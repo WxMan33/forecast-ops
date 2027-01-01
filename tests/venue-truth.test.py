@@ -107,7 +107,17 @@ for bad, name in ((f[:100] + f[105:], "a 6-minute frame gap"), ([(t, None) if t 
     except E.DataGap:
         check("refuse: %s (no dry period invented)" % name, True)
 fr = [(i * 4 * M, 0.0) for i in range(61)]
-check("refuse: frames exactly 4 min apart are fine", E.rain_episodes(fr, (0, 240 * M)) == [])
+try:
+    E.rain_episodes(fr, (0, 240 * M))
+    r = "enumerated"
+except E.DataGap:
+    r = "refused"
+except E.TooManyMissing as e:
+    r = e.k
+check("refuse: frames exactly 4 min apart aren't refused (60 missing frames: capped instead, ws8 note 5)", r == 60)
+check("refuse: ... rain_outcome gives unknown, capped", E.rain_outcome(fr, (0, 240 * M)) == {"outcome": "unknown", "episodes": [], "capped": True})
+fr = [(i * 4 * M, 0.0) for i in range(9)]
+check("refuse: frames 4 min apart with 8 missing frames are enumerated (no episode)", E.rain_episodes(fr, (0, 34 * M)) == [])
 
 # ---- lightning ----
 def files(t0, t1):
@@ -187,7 +197,11 @@ f = f[3:]  # edge 180 s uncovered: tolerated, not observed
 check("outcome: window start uncovered for 180 s, dry -> unknown", E.rain_outcome(f, w)["outcome"] == "unknown")
 f, w = spaced(60)
 f = f[2:]
-check("outcome: window start uncovered for 120 s, dry -> no_hit", E.rain_outcome(f, w)["outcome"] == "no_hit")
+check("outcome: window start uncovered for 120 s (one cadence), dry -> unknown: the t0 frame is missing (ws12)",
+      E.rain_outcome(f, w)["outcome"] == "unknown")
+f, w = spaced(60)
+check("outcome: a frame exactly at t0 observes the start: dry -> no_hit", f[0][0] == w[0] and E.rain_outcome(f, w)["outcome"] == "no_hit")
+check("outcome: a frame before t0 observes the start: dry -> no_hit", E.rain_outcome([(w[0] - 60, 0.0)] + f[1:], w)["outcome"] == "no_hit")
 f, w = spaced(60, wet=range(100, 130))
 f = f[:10] + f[12:]
 r = E.rain_outcome(f, w)
@@ -292,8 +306,12 @@ r = E.rain_episodes(f, w, S6)
 check("cadence 360: t1 = last step + cadence: two wet steps at the end arrive, end_censored", len(r) == 1 and r[0]["end_censored"] is True)
 f, w = grid("1000000000000")
 r = E.rain_episodes(f, (-S6, w[1]), S6)
-check("cadence 360: one wet step at the first frame, 360 s after t0 (within 2 x cadence), is an onset-censored episode",
-      len(r) == 1 and r[0]["start"] == 0 and r[0]["onset_censored"] is True)
+check("cadence 360: one wet step at the first frame, 360 s after t0: t0 is missing, so the episode is uncertain, onset-censored (ws12)",
+      len(r) == 1 and r[0]["uncertain"] is True and r[0]["onset_censored"] is True
+      and E.rain_outcome(f, (-S6, w[1]), S6)["outcome"] == "unknown")
+r = E.rain_episodes(f, w, S6)
+check("cadence 360: ... with a frame at t0 it is wet at the window start: an onset-censored episode, not uncertain",
+      len(r) == 1 and r[0]["start"] == 0 and r[0]["onset_censored"] is True and r[0]["uncertain"] is False)
 check("cadence: a non-positive cadence is refused", raises_value(lambda: E.rain_episodes(f, w, 0)) and raises_value(lambda: E.rain_outcome(f, w, -1)))
 ev2 = E.evaluate_windows([{"event": "C", "venue": CVG, "window": grid("0" * 12)[1], "frames": grid("0" * 12)[0],
                            "flashes": [], "files": files(0, 12 * S6), "cadence_s": S6}])
@@ -346,6 +364,156 @@ dry6 = [(s, 0.0) for s in range(0, 3601, 360)]
 check("end edge: cadence 360, dry, t1 = last + 360 -> no_hit", E.rain_outcome(dry6, (0, 3960), 360)["outcome"] == "no_hit")
 check("end edge: cadence 360, dry, t1 = last + 420 -> unknown", E.rain_outcome(dry6, (0, 4020), 360)["outcome"] == "unknown")
 check("end edge: cadence 360, dry, t1 = last + 720 -> unknown", E.rain_outcome(dry6, (0, 4320), 360)["outcome"] == "unknown")
+
+# ---- enumerating tolerated missing frames (ws8 notes 4 and 5, #84 8272597805, 8272623027) ----
+def sr(bits, drop=(), cad=360):
+    """A stepped series; steps in drop are missing (absent frames). Window ends at last step + cadence."""
+    return [(i * cad, 1.0 if c == "1" else 0.0) for i, c in enumerate(bits) if i not in drop], (0, len(bits) * cad)
+
+
+Z = "0" * 8  # 48 min dry first, so onsets aren't censored by the window start
+f, w = sr(Z + "1" + "0" * 15, drop=(9,))
+o = E.rain_outcome(f, w, 360)
+check("bracket: 1 wet step + 1 dropped step -> unknown, not hit (note 4, case 1)", o["outcome"] == "unknown")
+check("bracket: ... and its episode is flagged uncertain, both edges censored, its breaks undetermined",
+      len(o["episodes"]) == 1 and o["episodes"][0]["uncertain"] is True and o["episodes"][0]["onset_censored"] is True
+      and o["episodes"][0]["end_censored"] is True and o["episodes"][0]["break_uncertain"] is True)
+f, w = sr(Z + "11" + "0000" + "1" + "11" + "0" * 10, drop=(14,))
+o = E.rain_outcome(f, w, 360)
+e = o["episodes"]
+check("bracket: 4 dry + dropped + wet -> one episode, not split (note 4, case 2)", o["outcome"] == "hit" and len(e) == 1)
+check("bracket: ... its break is break_uncertain, the disputed gap isn't kept, and the agreed final end is kept",
+      e[0]["break_uncertain"] is True and e[0]["gaps"] == [] and e[0]["end"] == 17 * 360 and e[0]["end_censored"] is False
+      and e[0]["start"] == 8 * 360 and e[0]["onset_censored"] is False)
+check("bracket: ... the fillings really disagree (dry fill splits, wet fill has a gap)",
+      sorted(len(r) for r in E._fillings(f, w, 360)) == [1, 2])
+f, w = sr(Z + "111111" + "0" * 10, drop=(11,))
+o = E.rain_outcome(f, w, 360)
+check("bracket: a dropped step inside a wet run changes nothing (edges agree, no flags)",
+      o["outcome"] == "hit" and [(x["start"], x["end"], x["break_uncertain"], x["uncertain"], x["onset_censored"], x["end_censored"]) for x in o["episodes"]]
+      == [(8 * 360, 14 * 360, False, False, False, False)])
+f, w = sr(Z + "1111" + "0" * 12, drop=(18,))
+o = E.rain_outcome(f, w, 360)
+check("bracket: a dropped step deep in a long dry spell changes nothing",
+      [(x["start"], x["end"], x["end_censored"], x["break_uncertain"]) for x in o["episodes"]] == [(8 * 360, 12 * 360, False, False)])
+f, w = sr(Z + "1111" + "0000" + "0", drop=(16,))
+o = E.rain_outcome(f, w, 360)
+x = o["episodes"][0]
+check("bracket: a departure that depends on the last (missing) step is censored: end None, bounds give both",
+      o["outcome"] == "hit" and x["end"] is None and x["end_censored"] is True and x["end_bounds"] == (12 * 360, None))
+f, w = sr(Z + "1111" + "0" + "00000" + "0" * 8, drop=(12,))
+o = E.rain_outcome(f, w, 360)
+x = o["episodes"][0]
+check("bracket: a departure the runs put at different steps (both ended): end None, end censored, bounds (dry, wet)",
+      o["outcome"] == "hit" and x["end"] is None and x["end_censored"] is True and x["end_bounds"] == (12 * 360, 13 * 360)
+      and x["onset_censored"] is False)
+f, w = sr(Z + "0" + "11" + "0" * 12, drop=(8,))
+o = E.rain_outcome(f, w, 360)
+x = o["episodes"][0]
+check("bracket: an arrival the runs put at different steps: start = earlier, onset censored, bounds (wet, dry)",
+      o["outcome"] == "hit" and x["start"] == 8 * 360 and x["onset_censored"] is True and x["start_bounds"] == (8 * 360, 9 * 360)
+      and x["end"] == 11 * 360 and x["end_censored"] is False)
+f, w = sr(Z + "11" + "0000" + "1" + "11" + "0000" + "1" + "11" + "0" * 10, drop=(14, 21))
+o = E.rain_outcome(f, w, 360)
+check("bracket: two disputed breaks (dry fill: 3 episodes, wet fill: 1) -> one episode, break_uncertain",
+      o["outcome"] == "hit" and len(o["episodes"]) == 1 and o["episodes"][0]["break_uncertain"] is True
+      and o["episodes"][0]["end"] == 24 * 360 and o["episodes"][0]["start"] == 8 * 360)
+f, w = sr("00" + "11111" + "0" * 13)
+f = [p_ for p_ in f if p_[0] >= 2 * 360]
+o = E.rain_outcome(f, (0, 20 * 360), 360)
+x = o["episodes"][0]
+check("bracket: an uncovered window start: the onset is censored with bounds (t0, first wet frame)",
+      x["onset_censored"] is True and x["start"] == 0 and x["start_bounds"] == (0, 2 * 360))
+f, w = sr(Z + "11" + "0" * 10)
+x = E.rain_episodes(f, w, 360)[0]
+check("bracket: no missing frame -> unchanged, with break_uncertain/uncertain False and point bounds",
+      (x["start"], x["end"], x["break_uncertain"], x["uncertain"], x["start_bounds"], x["end_bounds"])
+      == (8 * 360, 10 * 360, False, False, (8 * 360, 8 * 360), (10 * 360, 10 * 360)))
+f, w = sr("0" * 15 + "1111" + "0" * 30, drop=(19,), cad=120)
+check("bracket at MRMS cadence: 8 min wet + one missing 2-min frame -> unknown (10 min only if the frame was wet)",
+      E.rain_outcome(f, w)["outcome"] == "unknown")
+f, w = sr("0" * 15 + "11111" + "0" * 30, drop=(20,), cad=120)
+check("bracket at MRMS cadence: 10 min wet + one missing frame after -> hit (both runs have contact)", E.rain_outcome(f, w)["outcome"] == "hit")
+f, w = sr("0" * 20, drop=(9,))
+check("bracket: a dry window with one missing step stays unknown (unchanged, strict)", E.rain_outcome(f, w, 360)["outcome"] == "unknown")
+check("bracket: _missing puts one frame per missing step, at a + cadence", E._missing([(0, 0.0), (720, 0.0)], (0, 1080), 360) == [360])
+check("bracket: _missing covers uncovered edges: t0, and last + cadence", E._missing([(720, 0.0)], (0, 1440), 360) == [0, 1080])
+check("bracket: _missing: nothing for gaps and edges of exactly one cadence", E._missing([(0, 0.0), (360, 0.0)], (0, 720), 360) == [])
+check("bracket: _fillings enumerates 2**k fillings (k = 2 -> 4 runs; k = 0 -> the series itself)",
+      len(E._fillings(*sr("0" * 10, drop=(3, 6)), 360)) == 4 and E._fillings(*sr("0" * 10), 360) == [[]])
+
+# ws1b's example (note 5): extremes agree, but a mixed filling has a break
+f, w = sr(Z + "1?00?1110000000".replace("?", "0"), drop=(9, 12))
+runs = E._fillings(f, w, 360)
+dry_all, wet_all = runs[0], runs[-1]
+check("note 5: ws1b's 1?00?111 example: all-dry and all-wet agree on the break structure (no break)",
+      E._breaks(dry_all) == E._breaks(wet_all) == ((), ()) and dry_all[0]["end"] == wet_all[0]["end"])
+check("note 5: ... but some filling has a break", any(E._breaks(r) != ((), ()) for r in runs))
+x = E.rain_episodes(f, w, 360)
+check("note 5: ... so the episode is break_uncertain (note 4's two runs would have missed it)",
+      len(x) == 1 and x[0]["break_uncertain"] is True and x[0]["gaps"] == [])
+check("note 5: ... and the agreed final end is kept", x[0]["end"] == dry_all[0]["end"] and x[0]["end_censored"] is False)
+
+f, w = sr(Z + "11" + "000" + "0" + "11" + "0" * 10, drop=(13,))
+x = E.rain_episodes(f, w, 360)
+check("note 5: a gap only the dry filling has as 24 min (wet: 18 min) isn't kept; break_uncertain",
+      [r[0]["gaps"] for r in E._fillings(f, w, 360)] == [[(10 * 360, 14 * 360)], [(10 * 360, 13 * 360)]]
+      and len(x) == 1 and x[0]["gaps"] == [] and x[0]["break_uncertain"] is True)
+ep = lambda s, e: {"start": s, "end": e}
+check("note 5: _cluster joins everything one long episode overlaps, even after shorter ones",
+      len(E._cluster([[ep(0, 100)], [ep(0, 10), ep(20, 30), ep(40, 50)]], 200)) == 1)
+check("note 5: _cluster keeps non-overlapping episodes apart", len(E._cluster([[ep(0, 10), ep(20, 30)], [ep(0, 10), ep(20, 30)]], 200)) == 2)
+
+# ws12: a missing frame at t0 is missing even when the first frame is within one cadence
+f, w = sr("00101000000", drop=(0,))
+check("ws12: '?0101000000' -> unknown, not no_hit (a wet t0 makes it a hit)",
+      E._missing(f, w, 360) == [0] and E.rain_outcome(f, w, 360)["outcome"] == "unknown"
+      and E.rain_outcome(*sr("10101000000"), 360)["outcome"] == "hit")
+f, w = sr("01000000000", drop=(0,))
+check("ws12: '?1000000000' -> unknown, not hit (a dry t0 leaves one wet step, no arrival)",
+      E.rain_outcome(f, w, 360)["outcome"] == "unknown" and E.rain_outcome(*sr("01000000000"), 360)["outcome"] == "no_hit")
+
+# compute cap
+f, w = sr(Z + "1" * 4 + "0" * 30, drop=tuple(range(14, 32, 2)))
+o = E.rain_outcome(f, w, 360)
+check("note 5: k = 9 missing frames -> unknown, capped (even with a clear arrival)",
+      len(E._missing(f, w, 360)) == 9 and o == {"outcome": "unknown", "episodes": [], "capped": True})
+f, w = sr(Z + "1" * 4 + "0" * 30, drop=tuple(range(14, 30, 2)))
+check("note 5: k = 8 is enumerated (256 fillings): hit", len(E._missing(f, w, 360)) == 8 and E.rain_outcome(f, w, 360)["outcome"] == "hit"
+      and E.rain_outcome(f, w, 360)["capped"] is False)
+try:
+    E.rain_episodes(*sr(Z + "1" * 4 + "0" * 30, drop=tuple(range(14, 32, 2))), 360)
+    check("note 5: rain_episodes raises TooManyMissing when capped", False)
+except E.TooManyMissing as e:
+    check("note 5: rain_episodes raises TooManyMissing when capped", e.k == 9)
+fc, wc = sr(Z + "1" * 4 + "0" * 30, drop=tuple(range(14, 32, 2)))
+evc = E.evaluate_windows([{"event": "c", "venue": (39.0446, -84.6723), "window": wc, "frames": fc, "flashes": [],
+                           "files": list(range(wc[0], wc[1] + 1, 20)), "cadence_s": 360},
+                          {"event": "c", "venue": (39.0446, -84.6723), "window": wc, "frames": sr(Z + "0" * 34)[0],
+                           "files": list(range(wc[0], wc[1] + 1, 20)), "flashes": [], "cadence_s": 360},
+                          {"event": "c", "venue": (39.0446, -84.6723), "window": wc, "frames": sr(Z + "1" * 4 + "0" * 30)[0],
+                           "files": list(range(wc[0], wc[1] + 1, 20)), "flashes": [], "cadence_s": 360}])
+check("note 5: evaluate_windows counts capped windows (overall and per event), not as refused, and lists no episodes for them",
+      evc["rain_capped"] == 1 and evc["per_event"]["c"]["rain_capped"] == 1 and evc["per_event"]["c"]["rain_refused"] == 0
+      and evc["refused"]["mrms_gap"] == 0 and len(evc["rain"]) == 2 and [o_[2] for o_ in evc["outcomes"]] == ["unknown", "no_hit", "hit"])
+check("note 5: evaluate_windows lists a hit window's episodes",
+      evc["rain"][1][2] == E.rain_episodes(sr(Z + "1" * 4 + "0" * 30)[0], wc, 360) and len(evc["rain"][1][2]) == 1)
+
+# contact by lead L
+f, w = sr(Z + "0" + "11" + "0" * 12, drop=(8,))
+check("note 5: contact by L: every filling arrives by step 9 -> yes (exact step open)", E.rain_contact_by(f, w, 9 * 360, 360) == "yes")
+check("note 5: contact by L: at step 8 only the wet filling has arrived -> unknown", E.rain_contact_by(f, w, 8 * 360, 360) == "unknown")
+check("note 5: contact by L: before step 8 no filling has -> no", E.rain_contact_by(f, w, 8 * 360 - 1, 360) == "no")
+f, w = sr(Z + "1" + "0" * 15, drop=(9,))
+check("note 5: contact by L: 1 wet step + 1 dropped -> unknown at any lead after it",
+      E.rain_contact_by(f, w, 15 * 360, 360) == "unknown" and E.rain_contact_by(f, w, 7 * 360, 360) == "no")
+check("note 5: contact by L: refused -> missing:mrms_gap",
+      E.rain_contact_by(*sr(Z + "0" * 10, drop=(9, 10)), 100, 360) == "missing:mrms_gap")
+check("note 5: contact by L: capped -> unknown",
+      E.rain_contact_by(*sr(Z + "1" * 4 + "0" * 30, drop=tuple(range(14, 32, 2))), 30 * 360, 360) == "unknown")
+check("note 5: contact by L: fully observed, no rain -> no", E.rain_contact_by(*sr("0" * 20), 19 * 360, 360) == "no")
+check("note 5: rain_determined: a caller's quantity, same in every filling -> its value",
+      E.rain_determined(*sr(Z + "11" + "0" * 10, drop=(15,)), lambda eps: len(eps), 360) == 1)
 
 print("%d failed" % len(FAILS))
 sys.exit(1 if FAILS else 0)
