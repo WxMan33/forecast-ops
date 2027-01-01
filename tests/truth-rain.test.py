@@ -73,6 +73,11 @@ check("mrms_time: other MRMS fields and other names are not PrecipRate",
 check("glm_start: scan start from the s-field (year + day of year)", R.glm_start(glm_name(T + 40)) == T + 40)
 check("glm_start: day of year 366 in a leap year", R.glm_start(glm_name(calendar.timegm((2020, 12, 31, 23, 59, 40))))
       == calendar.timegm((2020, 12, 31, 23, 59, 40)))
+check("glm_start: tenths of a second are floored to the 20 s slot",
+      R.glm_start("OR_GLM-L2-LCFA_G16_s20211521200207_e20211521200407_c20211521200430.nc") == calendar.timegm((2021, 6, 1, 12, 0, 20))
+      and R.glm_start("OR_GLM-L2-LCFA_G16_s20211521200399_e20211521200599_c20211521200599.nc") == calendar.timegm((2021, 6, 1, 12, 0, 20)))
+check("glm_start: a stamp at 19.9 s is still the slot at 0 s", R.glm_start("OR_GLM-L2-LCFA_G16_s20211521200199_e20211521200399_c20211521200420.nc")
+      == calendar.timegm((2021, 6, 1, 12, 0, 0)))
 check("glm_start: an L1b or other file is not LCFA", R.glm_start("OR_GLM-L1b-LCFA_G16_s20211521200000_e20211521200200_c20211521200227.nc") is None)
 
 # ---- frame reduction ----
@@ -144,6 +149,12 @@ check("glm_flashes: unequal arrays are refused",
       raises(lambda: R.glm_flashes({glm_name(T): enc({"flash_time": [1.0], "flash_lat": [], "flash_lon": []})}, W, dec), R.IntegrityError))
 check("glm_flashes: two files with the same scan start are refused",
       raises(lambda: R.glm_flashes({glm_name(T): gfile([]), glm_name(T).replace("_c2", "_c3"): gfile([])}, W, dec), R.IntegrityError))
+
+
+check("glm_flashes: two files in one 20 s slot are refused",
+      raises(lambda: R.glm_flashes({"OR_GLM-L2-LCFA_G16_s20211521200000_e20211521200200_c20211521200220.nc": gfile([]),
+                                    "OR_GLM-L2-LCFA_G16_s20211521200105_e20211521200305_c20211521200325.nc": gfile([])},
+                                   (T, T + 60), dec), R.IntegrityError))
 
 
 # ---- through the Loader: holdouts refused first, then preflight, then SHA, then decoding ----

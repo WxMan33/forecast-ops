@@ -43,13 +43,19 @@ def mrms_time(path):
     return calendar.timegm((y, mo, d, hh, mi, ss))
 
 
+GLM_FILE_S = 20  # GLM L2 LCFA files every 20 s
+
+
 def glm_start(path):
-    """Scan start (epoch s, UTC, whole seconds) from a GLM L2 LCFA file name, or None if the name isn't one."""
+    """The 20 s slot (epoch s, UTC, a multiple of GLM_FILE_S) that a GLM L2 LCFA file's scan start falls in, or None if the
+    name isn't one. The start stamp carries tenths of a second (sYYYYJJJHHMMSSt); it is floored to its slot, because M-16a's
+    missing-file check looks for exact slot starts (ws9, #84)."""
     m = GLM_RE.search(path)
     if not m:
         return None
     _, y, doy, hh, mi, ss, _tenth = m.groups()
-    return calendar.timegm((int(y), 1, 1, int(hh), int(mi), int(ss))) + (int(doy) - 1) * 86400
+    t = calendar.timegm((int(y), 1, 1, int(hh), int(mi), int(ss))) + (int(doy) - 1) * 86400
+    return t - t % GLM_FILE_S
 
 
 def _finite(x):
@@ -118,7 +124,7 @@ def glm_flashes(files, window, decode_glm):
         if s is None or not (t0 - 20 <= s <= t1):
             continue
         if s in starts:
-            raise IntegrityError("two GLM files start at %d" % s)
+            raise IntegrityError("two GLM files in the 20 s slot at %d" % s)
         d = decode_glm(files[path])
         _check_lengths(d, ("flash_time", "flash_lat", "flash_lon"), "GLM")
         _check_coords(d["flash_lat"], d["flash_lon"], "GLM")
