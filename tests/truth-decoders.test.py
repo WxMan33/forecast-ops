@@ -100,6 +100,17 @@ check("mrms: a bitmap-missing pixel within 2 km -> missing frame, never dry",
       one_frame(grib(lambda la, lo: None if near(la, lo, 1.5) and lo < CVG[1] else 0.0))[0] == [(T, None)])
 check("mrms: MRMS's -3 (no coverage) within 2 km -> missing frame",
       one_frame(grib(lambda la, lo: -3.0 if near(la, lo, 1.0) else 0.0))[0] == [(T, None)])
+for code, what in ((-1.0, "missing"), (-3.0, "no coverage"), (-2.0, "an unlisted negative code"), (-999.0, "-999")):
+    body_c = grib(lambda la, lo, c=code: c if R.km((la, lo), CVG) < 1.0 else 0.0)
+    dc = dec(body_c)
+    check("mrms sentinel %g (%s) within 2 km -> missing frame, never a rate or dry" % (code, what),
+          one_frame(body_c)[0] == [(T, None)] and code not in dc["value"] and D.MISSING in dc["value"])
+check("mrms sentinels: the table codes are -1 (missing) and -3 (no coverage)", D.PRECIPRATE_CODES == {-1.0: "missing", -3.0: "no coverage"})
+check("mrms: 0 is a valid dry value, not missing", one_frame(grib(lambda la, lo: 0.0))[0] == [(T, 0.0)])
+check("mrms: a small positive rate passes through as a rate", abs(one_frame(grib(lambda la, lo: 0.1 if R.km((la, lo), CVG) < 1.0 else 0.0))[0][0][1] - 0.1) < 1e-4)
+check("mrms: a 0-360 venue longitude crops the same box (ws12)",
+      D.mrms_decoder((CVG[0], CVG[1] + 360))(grib(rain_at))["value"] == dec(grib(rain_at))["value"]
+      and R.mrms_frames({name: grib(rain_at)}, CVG, (T - 600, T + 600), D.mrms_decoder((CVG[0], CVG[1] + 360)))[0] == [(T, 7.5)])
 check("mrms: missing and -3 pixels farther than the box are ignored",
       one_frame(grib(lambda la, lo: None if R.km((la, lo), CVG) > 8 else (-3.0 if R.km((la, lo), CVG) > 5 else 0.25)))[0] == [(T, 0.25)])
 check("mrms: rain just outside 2 km doesn't count", one_frame(grib(lambda la, lo: 30.0 if 2.05 < R.km((la, lo), CVG) < 3 else 0.0))[0] == [(T, 0.0)])
