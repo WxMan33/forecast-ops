@@ -95,15 +95,20 @@ def _missing(frames, window, cadence_s):
     return miss
 
 
-def _fillings(frames, window, cadence_s):
-    """Episodes of every filling of the tolerated missing frames, each dry or wet (ws8 note 5, #84 8272623027): 2**k runs.
-    Refusals first (DataGap); TooManyMissing if k > MAX_FILL_K. With no missing frame, one run (the series itself)."""
+def _filled_series(frames, window, cadence_s):
+    """Every filling of the tolerated missing frames, each dry (0.0) or wet (RAIN_RATE_MM_H) (ws8 note 5, #84 8272623027):
+    2**k complete series [(t, rate)]. Refusals first (DataGap); TooManyMissing if k > MAX_FILL_K. With no missing frame, one
+    series (the frames themselves)."""
     _check_frames(frames, window, _max_gap(cadence_s))
     miss = _missing(frames, window, cadence_s)
     if len(miss) > MAX_FILL_K:
         raise TooManyMissing(len(miss))
-    return [_episodes(sorted(list(frames) + list(zip(miss, fill))), window, cadence_s)
-            for fill in itertools.product((0.0, RAIN_RATE_MM_H), repeat=len(miss))]
+    return [sorted(list(frames) + list(zip(miss, fill))) for fill in itertools.product((0.0, RAIN_RATE_MM_H), repeat=len(miss))]
+
+
+def _fillings(frames, window, cadence_s):
+    """Episodes of every filling (see _filled_series): 2**k runs."""
+    return [_episodes(s, window, cadence_s) for s in _filled_series(frames, window, cadence_s)]
 
 
 def _cluster(runs, t1):
@@ -171,11 +176,13 @@ def rain_episodes(frames, window, cadence_s=MRMS_NOMINAL_S):
 
 
 def rain_determined(frames, window, fn, cadence_s=MRMS_NOMINAL_S):
-    """ws8 note 5: fn(episodes) -> a hashable value, evaluated on the episodes of every filling. Returns that value if it is
-    the same in every filling, else 'unknown'; 'unknown' if capped (k > MAX_FILL_K); 'missing:<cause>' if refused.
-    For window quantities such as "interval all dry", with the definition supplied by the caller."""
+    """ws8 note 5: fn(episodes, series) -> a hashable value, evaluated on every filling: its episodes and its complete series
+    [(t, rate)] (tolerated missing frames filled dry 0.0 or wet RAIN_RATE_MM_H; each frame stands for [t, next frame)).
+    Returns that value if it is the same in every filling, else 'unknown'; 'unknown' if capped (k > MAX_FILL_K);
+    'missing:<cause>' if refused. For window quantities defined by the caller, on episodes or on steps (INC-1's "every step
+    dry" is a step quantity: one wet step is not an episode, so it needs the series)."""
     try:
-        vals = {fn(eps) for eps in _fillings(frames, window, cadence_s)}
+        vals = {fn(_episodes(s, window, cadence_s), s) for s in _filled_series(frames, window, cadence_s)}
     except DataGap as e:
         return "missing:" + e.cause
     except TooManyMissing:
@@ -186,7 +193,7 @@ def rain_determined(frames, window, fn, cadence_s=MRMS_NOMINAL_S):
 def rain_contact_by(frames, window, lead_t, cadence_s=MRMS_NOMINAL_S):
     """ws8 note 5: 'yes' if every filling has an arrival (episode start, a censored one included) at or before lead_t, 'no'
     if none does, 'unknown' if mixed or capped, 'missing:<cause>' if refused. The exact minute may be open when 'yes'."""
-    return rain_determined(frames, window, lambda eps: "yes" if any(e["start"] <= lead_t for e in eps) else "no", cadence_s)
+    return rain_determined(frames, window, lambda eps, _s: "yes" if any(e["start"] <= lead_t for e in eps) else "no", cadence_s)
 
 
 def _episodes(frames, window, cadence_s):

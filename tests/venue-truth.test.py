@@ -515,7 +515,20 @@ check("note 5: contact by L: capped -> unknown",
       E.rain_contact_by(*sr(Z + "1" * 4 + "0" * 30, drop=tuple(range(14, 32, 2))), 30 * 360, 360) == "unknown")
 check("note 5: contact by L: fully observed, no rain -> no", E.rain_contact_by(*sr("0" * 20), 19 * 360, 360) == "no")
 check("note 5: rain_determined: a caller's quantity, same in every filling -> its value",
-      E.rain_determined(*sr(Z + "11" + "0" * 10, drop=(15,)), lambda eps: len(eps), 360) == 1)
+      E.rain_determined(*sr(Z + "11" + "0" * 10, drop=(15,)), lambda eps, s: len(eps), 360) == 1)
+
+
+def every_step_dry(a, b):  # an example step quantity, like INC-1's: every step starting in [a, b) dry
+    return lambda eps, s: "dry" if all(r < E.RAIN_RATE_MM_H for t_, r in s if a <= t_ < b) else "not"
+
+
+f, w = sr(Z + "1" + "0" * 15, drop=(9,))
+check("rain_determined: fn gets each filling's series: an observed single wet step -> 'not' dry (no episode needed)",
+      E.rain_determined(f, w, every_step_dry(8 * 360, 9 * 360), 360) == "not" and E.rain_episodes(f, w, 360)[0]["uncertain"] is True)
+check("rain_determined: an interval holding only the dropped step -> unknown", E.rain_determined(f, w, every_step_dry(9 * 360, 10 * 360), 360) == "unknown")
+check("rain_determined: an observed dry interval -> dry", E.rain_determined(f, w, every_step_dry(10 * 360, 16 * 360), 360) == "dry")
+check("rain_determined: the series holds the filled frames, dry and wet, at the missing time",
+      sorted({r for _, s in [(0, s_) for s_ in E._filled_series(f, w, 360)] for t_, r in s if t_ == 9 * 360}) == [0.0, E.RAIN_RATE_MM_H])
 
 print("%d failed" % len(FAILS))
 sys.exit(1 if FAILS else 0)
