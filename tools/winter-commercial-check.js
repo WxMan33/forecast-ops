@@ -605,6 +605,26 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
           const h = WC.leadHtml(early, 'America/New_York'), want = `${WC.span({ s: s0 - 2 * H, e: s0 + H }, 'America/New_York')}`;
           check(/data-lead="wet-hrrr"/.test(h) && /\(HRRR guidance; already under way\)/.test(h) && h.includes(`snow possible ${want}`),
             `under way, HRRR: an HRRR window that began before the window opens is named in full and marked "(HRRR guidance; already under way)" (${(h.match(/: snow[^;<]*;[^<]*?\)/) || [''])[0]})`); }
+        /* ws13's QA (P12.5): hourly HRRR snow already falling when the window opens (from 2 h before; the window opens now). The
+           hour ending at the window's start has snow, so the onset, clipped to the start by the hourly values, is still marked;
+           the wording stays "snow from <start>". A dry hour before the start is a new onset, never marked. SYNTHETIC */
+        { const hourly = (from) => Array.from({ length: 6 }, (_, k) => ({ s: s0 + (from + k) * H, e: s0 + (from + k + 1) * H, v: 3 }));
+          const mk = (iv) => ({ ...hrrrOnly(true, []), iv: { hrrr: iv }, amounts: [{ s: s0, e: s0 + 6 * H, nbm: null, nwsSnow: null, nwsIce: null, hrrr: { covers: true, upper: 0.5 } }] });
+          const on = WC.leadHtml(mk(hourly(-2)), 'America/New_York'), off = WC.leadHtml(mk(hourly(0)), 'America/New_York'), t0 = WC.when(s0, 'America/New_York', true);
+          check(/data-lead="wet-hrrr"/.test(on) && on.includes(`snow from ${t0} EST (HRRR guidance; already under way)`),
+            `under way, HRRR hourly: snow falling in the hour before the window opens is marked, "snow from ${t0} EST (HRRR guidance; already under way)" (${(on.match(/: snow from [^<]*?\)/) || [''])[0]})`);
+          check(off.includes(`snow from ${t0} EST (HRRR guidance)`) && !/already under way/.test(off),
+            `under way, HRRR hourly: snow starting as the window opens (the hour before dry) is not marked (${(off.match(/: snow[^;<]*?\)/) || [''])[0]})`); }
+        /* ws4 (P12.5): NWS ice goes through the same onTxt as snow, so an hourly NWS ice onset at the window's start whose hour
+           before is icy is marked too (iceParts, the guidance ice lines, is P27 and untouched). SYNTHETIC */
+        { const iceH = (from) => Array.from({ length: 4 }, (_, k) => ({ s: s0 + (from + k) * H, e: s0 + (from + k + 1) * H, v: 0.5 }));
+          const mkI = (iv) => ({ ...hrrrOnly(false, []), used: {}, nwsOk: true, nwsReason: null, nwsReach: s0 + 72 * H, reach: null, iv: { nwsIce: iv },
+            amounts: [{ s: s0, e: s0 + 6 * H, nbm: null, nwsSnow: { covers: true, upper: 0 }, nwsIce: { covers: true, upper: 0.08 }, hrrr: null }] });
+          const onI = WC.leadHtml(mkI(iceH(-2)), 'America/New_York'), offI = WC.leadHtml(mkI(iceH(0)), 'America/New_York'), t0 = WC.when(s0, 'America/New_York', true);
+          check(onI.includes(`ice from ${t0} EST (NWS; already under way)`),
+            `under way, NWS ice hourly: ice in the hour before the window opens is marked, "ice from ${t0} EST (NWS; already under way)" (${(onI.match(/: ice from [^<]*?\)/) || onI.match(/data-lead="[^"]*"><b>[^<]*/) || [''])[0]})`);
+          check(offI.includes(`ice from ${t0} EST (NWS)`) && !/already under way/.test(offI),
+            `under way, NWS ice hourly: ice starting as the window opens (the hour before dry) is not marked (${(offI.match(/: ice from [^<]*?\)/) || [''])[0]})`); }
         const B = (h) => s0 + h * H, blk = (k) => ({ s: B(3 * k), e: B(3 * k + 3), nws: null, hrrr: null, nbm: [] });
         const tb = WC.ptypeHtml({ nwsOk: true, nwsGridOk: true, nwsTypeEnd: B(4), used: { nbm: {} }, reach: null, total: { s: B(0), e: B(12) }, ptype: [blk(0), blk(1), blk(2), blk(3)] }, 'America/New_York');
         const straddle = (tb.match(/<tr[^>]*>(?:(?!<\/tr>)[^])*the NWS forecast ends inside this block(?:(?!<\/tr>)[^])*<\/tr>/) || [''])[0];

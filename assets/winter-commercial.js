@@ -147,6 +147,11 @@
       const holes = []; let m = b.s; known.forEach((x) => { if (x.s > m) holes.push({ s: m, e: x.s }); m = Math.max(m, x.e); }); if (m < b.e) holes.push({ s: m, e: b.e });
       when.nbmGap = holes; break;
     }
+    /* an hourly onset at the window's start whose previous hour also has snow was already under way when the window opened:
+       onsetIn only sees values inside the block, so the start clips it; flag it so the lead marks it (ws13's QA, P12.5). Every
+       onset onTxt words: the snow sources and NWS ice (ws4); the guidance ice lines (iceParts) are P27 */
+    const started = (o, ivs) => (o && o.exact && o.s === r.total.s && (ivs || []).some((y) => y.e === o.s && y.e - y.s <= H && y.v > 0) ? { ...o, under: true } : o);
+    when.nwsSnow = started(when.nwsSnow, r.iv && r.iv.nwsSnow); when.nwsIce = started(when.nwsIce, r.iv && r.iv.nwsIce); when.nbm = started(when.nbm, r.iv && r.iv.nbm); when.hrrr = started(when.hrrr, r.iv && r.iv.hrrr);
     const peak = (key) => { if (!r.odds) return null; let best = null;
       r.odds.rows.forEach((x) => { const v = !x.pastRun && x.v && x.v[key]; if (typeof v === "number" && (!best || v > best.v)) best = { v, s: x.s, e: x.e }; }); return best; };
     const oddsReach = r.odds ? Math.max(r.total.s, ...r.odds.rows.filter((x) => x.v && !x.pastRun).map((x) => x.e)) : null;
@@ -249,7 +254,7 @@
     const iceParts = () => L.ice.map((x) => `${esc(x.what)} ${span(x, tz)} ${esc(zone(x.s, tz))} (${esc(x.src)}; no ice amount)`);
     /* src goes in the brackets after it, with any note; a window that began before the page's window opens is named in full and
        marked "already under way", never clipped (P10, ws3's note) */
-    const onTxt = (what, o, official, src, note = "") => `${o.exact ? `${what} from ${at(o.s)}` : `${what} ${official ? "forecast" : "possible"} ${span(o, tz)} ${esc(zone(o.s, tz))}`} (${src}${o.s < r.total.s ? "; already under way" : ""}${note})`;
+    const onTxt = (what, o, official, src, note = "") => `${o.exact ? `${what} from ${at(o.s)}` : `${what} ${official ? "forecast" : "possible"} ${span(o, tz)} ${esc(zone(o.s, tz))}`} (${src}${o.s < r.total.s || o.under ? "; already under way" : ""}${note})`;
     const gapTxt = L.when.nbmGap && L.when.nbmGap.length ? `; no value for ${L.when.nbmGap.map((g) => span(g, tz)).join(", ")} ${esc(zone(L.when.nbmGap[0].s, tz))}` : "";
     /* never an all-clear past what the sources cover: dry is said only through the furthest amount source's reach */
     if (!L.wet && L.signs.length) {
