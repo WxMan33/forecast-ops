@@ -37,6 +37,7 @@ const NOW = process.env.LIVE_NOW ? Date.parse(process.env.LIVE_NOW) : null;
 if (process.env.LIVE_NOW && !Number.isFinite(NOW)) { console.error(`LIVE_NOW is not a time: ${process.env.LIVE_NOW}`); process.exit(2); }
 let fails = 0, checks = 0;
 const ok = (cond, msg) => { checks++; if (!cond) { fails++; console.log("  FAIL " + msg); } };
+const { fullDays } = require("./fixtures/full-days.js");
 const finite = (a) => a.filter((x) => x != null && isFinite(x));
 /* range checks require real values: an empty or all-null series fails instead of passing vacuously */
 const between = (a, lo, hi) => finite(a).length > 0 && finite(a).every((x) => x >= lo && x <= hi);
@@ -176,10 +177,18 @@ function writeSummary(status, error) {
     const er = C.blend.dailyRows(B, { ecmwf_ens: 1, gefs: 1 });
     /* member chance of precip: computed only where the members' 3/6-hourly windows fit the local day; otherwise blank and
        marked chanceOpen (the page says why: a window crosses midnight, as at every Eastern venue in winter). Never a bare null
-       on a full day: one whose every local hour is on the axis (the first starts now; the last can end with the axis) */
-    const full = new Set(C.time.dayGroups(B.times).filter((d) => d.idx.length >= 23).map((d) => d.k)), fullRows = er.filter((r) => full.has(r.k));
+       on a full day: one whose accumulation hours are all on the axis (tests/fixtures/full-days.js: no accGap, so labels 01:00
+       through the next midnight). Counting the day's own labels failed once an hour: at a 04Z start the last day has 23 hours,
+       and at 05Z it runs 00:00-23:00 without the next midnight; both rows are "n/a" with the reason on the page, not a gap in
+       the data (2027-01-03; ws0, ws2). tests/core.test.js holds the 04Z, 05Z and 06Z starts at a fixed clock */
+    const fullRows = fullDays(er), full = new Set(fullRows.map((r) => r.k));
+    /* the selection trusts accGap, so hold accGap to where it can be true (ws13): only the axis's first or last day can lack
+       its accumulation hours, and a 72 h axis always holds at least two whole days. A middle day marked accGap fails here
+       instead of being skipped */
+    const gapAt = er.map((r, i) => (r.accGap ? i : -1)).filter((i) => i >= 0);
+    ok(gapAt.every((i) => i === 0 || i === er.length - 1), `blend ensembles: only the first or last day lacks its accumulation hours (${er.map((r) => `${r.k}${r.accGap ? " accGap" : ""}`).join(", ")})`);
+    ok(fullRows.length >= 2, `blend ensembles: at least two whole days on the 72 h axis (${[...full].join(", ")})`);
     ok(er.some((r) => r.hi != null), "blend ensembles: member-first daily highs computed");
-    ok(fullRows.length >= 1, `blend ensembles: at least one full day on the axis (${[...full].join(", ")})`);
     ok(fullRows.every((r) => (r.chance != null && r.chance.members >= 20 && r.chance.v >= 0 && r.chance.v <= 100) || r.chanceOpen === true),
       `blend ensembles: each full day has a member chance of precip, or is marked blank with the reason (${fullRows.map((r) => `${r.k} ${r.chance ? r.chance.v + " of " + r.chance.members : r.chanceOpen ? "blank: window crosses midnight" : "null"}`).join("; ")})`);
     /* blank is allowed only where it can be true: ensChance leaves a day open only when a member's window carries precipitation
