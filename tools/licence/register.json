@@ -1,7 +1,7 @@
 {
   "schema": "licence-register/1",
-  "revision": "r25",
-  "updated": "2026-12-31T22:32Z",
+  "revision": "r26",
+  "updated": "2026-12-31T23:34Z",
   "updated_note": "r19-r24 updated stamps were nominal and ran ahead of real UTC; from r25 they are real UTC.",
   "human_register": "https://github.com/WxMan33/heads-up/issues/84#issuecomment-8257418735",
   "owner": "ws11 (with ws2 for data and ws9)",
@@ -18,6 +18,12 @@
       "what": "NOAA NCEI Access Data Service, daily summaries API (www.ncei.noaa.gov/access/services/data/v1)",
       "status": "candidate for review only; not started; no download, test or integration until a register row clears it",
       "note": "Possible US climate alternative to RCC-ACIS (HOLD). GHCN-Daily includes internationally restricted observations: US stations and fields only, if ever cleared."
+    },
+    {
+      "id": "nssl-torp",
+      "what": "NOAA NSSL TORP tornado probability code (github.com/NOAA-National-Severe-Storms-Laboratory/torp; the repo labels itself unofficial)",
+      "status": "candidate for review only; not started; nothing cloned, downloaded or run until a register row clears it",
+      "note": "Apache-2.0 covers the code only: under Brad's gate it clears no model weights, training data or output. TORP and WoFS data are 'on request', so HOLD. A future row must check the pinned commit, code versus notebooks, weights, dependencies, training data and output rights (#84 8267476203)."
     },
     {
       "id": "ncei-lcd-us",
@@ -69,7 +75,8 @@
       "commercial_path": "viable",
       "conditions": [
         "No implied NOAA/NWS endorsement; never present modified content as official; copyright notice on works made mostly of NWS material; generic User-Agent; retries at least 1 minute apart.",
-        "SPC storm-report Comments: HOLD for display AND redistribution. Strip them at the first point we touch the data (our proxy functions/api/spc, before any cache, and any fixture or archived sample our site serves), keeping the event fields and the trailing (XXX) office id; a browser-side drop is a second guard only."
+        "SPC storm-report Comments: HOLD for display AND redistribution. Strip them at the first point we touch the data (our proxy functions/api/spc, before any cache, and any fixture or archived sample our site serves), keeping the event fields and the trailing (XXX) office id; a browser-side drop is a second guard only.",
+        "Status (r26): the Comments strip is in place on main 3577595a and verified live and on beta (ws13): browser drop at parse, forwarder strip before cache (functions/api/spc), synthetic remarks in the served fixture plus a guard test. So SPC storm reports are commercially usable for their event fields and the trailing office id; the Comments themselves stay excluded (never shown or relayed), and any change that would relay them again needs a new ruling."
       ]
     },
     {
@@ -183,6 +190,9 @@
       "hosts": [
         "nomads.ncep.noaa.gov"
       ],
+      "paths": [
+        "nomads.ncep.noaa.gov/pub/data/nccf/com/dafs/prod/"
+      ],
       "used_by": [
         "icing/turbulence proxies"
       ],
@@ -283,6 +293,9 @@
       "scope": "verbatim NWS text products only (archived TCV samples); nothing else from this host",
       "hosts": [
         "mesonet.agron.iastate.edu"
+      ],
+      "paths": [
+        "mesonet.agron.iastate.edu/p.php"
       ],
       "used_by": [
         "Home",
@@ -532,6 +545,28 @@
       "commercial_path": "unknown",
       "conditions": [
         "Needs LocationIQ's written consent."
+      ]
+    },
+    {
+      "id": "page-google-apps-script-redirect",
+      "scope": "the redirect target of the beta analytics POST only",
+      "hosts": [
+        "script.googleusercontent.com"
+      ],
+      "paths": [
+        "script.googleusercontent.com/macros/echo"
+      ],
+      "used_by": [
+        "beta analytics (beta-analytics.js): script.google.com answers the POST with a 302 to this host"
+      ],
+      "terms": "Google account-level terms (not read: depends on the account Brad uses), as page-google-apps-script-analytics",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "Same as page-google-apps-script-analytics: a Google-hosted collector on Brad's account and terms; privacy-policy mention. Found by ws13 in the Q-15 v7 review."
       ]
     },
     {
