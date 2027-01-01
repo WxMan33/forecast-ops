@@ -105,14 +105,18 @@ def native_cadence(times):
 
 def mrms_frames(files, venue, window, decode_mrms, radius_km=RAIN_RADIUS_KM):
     """files: {path: bytes} (already opened by Loader.open_case). Returns (frames, meta): frames = sorted [(t, rate or None)]
-    for PrecipRate files valid in window = (t0, t1) inclusive; meta = {"mrms_version", "files", "cadence_s"}, cadence_s the
+    for PrecipRate files valid in window = (t0, t1) inclusive, PLUS the last file at or before t0 (ws8/ws9: M-16a counts the
+    window start observed only with a frame at or before t0; a frame too far before it is refused there as a gap, not here);
+    meta = {"mrms_version", "files", "cadence_s"}, cadence_s the
     native cadence of ALL the case's PrecipRate files (not only the window's; None if fewer than two).
     Refuses (IntegrityError) a duplicate valid time, a bad decoder output, or a time before MRMS v12 (2020-10-14)."""
     t0, t1 = window
+    before = [t for t in map(mrms_time, files) if t is not None and t <= t0]
+    lo = max(before) if before else t0
     frames, versions, used = {}, set(), []
     for path in sorted(files):
         t = mrms_time(path)
-        if t is None or not (t0 <= t <= t1):
+        if t is None or not (lo <= t <= t1):
             continue
         if t in frames:
             raise IntegrityError("two PrecipRate files valid at %d" % t)

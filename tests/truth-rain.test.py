@@ -202,6 +202,17 @@ four = {mrms_name(t): mfile(0.0) for t in range(T - 1200, T + 1200, 240)}
 fr4, m4 = R.mrms_frames(four, CVG, (T, T + 600), dec)
 check("mrms_frames: records the native cadence of all the case's files, not just the window's",
       m4["cadence_s"] == 240 and [t for t, _ in fr4] == [T, T + 240, T + 480])
+fr4b, _ = R.mrms_frames(four, CVG, (T + 60, T + 600), dec)
+check("mrms_frames: includes the last file at or before t0 (so M-16a sees the window start observed)",
+      [t for t, _ in fr4b] == [T, T + 240, T + 480])
+check("mrms_frames: only the last one before t0, not earlier ones", fr4b[0][0] == T and len(fr4b) == 3)
+check("mrms_frames: a file exactly at t0 is the one; nothing earlier is added", [t for t, _ in fr4] == [T, T + 240, T + 480])
+check("mrms_frames: no file at or before t0 -> the series starts after t0 (M-16a then treats t0 as missing)",
+      [t for t, _ in R.mrms_frames({mrms_name(T + 120): mfile(0.0), mrms_name(T + 240): mfile(0.0)}, CVG, (T, T + 300), dec)[0]]
+      == [T + 120, T + 240])
+check("mrms_frames: the earlier file is checked like the rest (a bad one refuses)",
+      raises(lambda: R.mrms_frames({mrms_name(T - 120): enc({"lat": [1], "lon": [1]}), mrms_name(T + 120): mfile(0.0)}, CVG,
+                                   (T, T + 300), dec), R.IntegrityError))
 check("mrms_frames: one file -> cadence None", R.mrms_frames({mrms_name(T): mfile(0.0)}, CVG, W, dec)[1]["cadence_s"] is None)
 check("mrms_frames: non-PrecipRate names don't count toward the cadence",
       R.mrms_frames({mrms_name(T): mfile(0.0), mrms_name(T + 120): mfile(0.0), glm_name(T + 60): b"x"}, CVG, W, dec)[1]["cadence_s"] == 120)
