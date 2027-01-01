@@ -70,6 +70,8 @@ def rain_episodes(frames, window):
       end: first dry frame of a dry spell lasting >= END_DRY_S (None if still raining or not yet dry that long at t1);
       gaps: dry spells inside the episode lasting GAP_MIN_S (15 min) up to, not including, END_DRY_S;
       onset_censored: wet at the window start, or the onset is within END_DRY_S of it (may be a gap's end, not a new episode).
+      Frames before t0 are accepted (the edge check only needs one within MRMS_MAX_GAP_S of t0), so an episode can start before
+      t0; it is then onset_censored.
     Raises DataGap rather than inventing a dry period."""
     _check_frames(frames, window)
     t0, t1 = window
@@ -113,11 +115,16 @@ def rain_episodes(frames, window):
 def lightning_clearance(flashes, file_starts, venue, window):
     """flashes: [(t, lat, lon)] GLM flash centroids (parallax-corrected, as in the L2 file); file_starts: start times of the
     GLM files present; venue: (lat, lon); window: (t0, t1). No rain input, by design.
-    Returns {'alerts': [{'start', 'last_flash', 'all_clear', 'flashes'}], 'clear_known_from': t0 + CLEAR_AFTER_S}.
-      An alert starts at the first flash within LIGHTNING_RADIUS_KM; all_clear = last such flash + CLEAR_AFTER_S, and any
-      new flash before then restarts it. all_clear is None if it falls after t1.
+    Returns {'alerts': [{'start', 'last_flash', 'all_clear', 'flashes', 'onset_censored', 'end_censored'}],
+             'clear_known_from': t0 + CLEAR_AFTER_S}.
+      An alert starts at the first flash within LIGHTNING_RADIUS_KM (inclusive); all_clear = last such flash + CLEAR_AFTER_S,
+      and any new flash before then restarts it. all_clear is None if it falls after t1.
+      onset_censored: the first flash is less than CLEAR_AFTER_S after t0, so the alert may continue one from before the window
+        (flashes before t0 are unseen): its true start is unknown.
+      end_censored: all_clear is None (still running at t1): its end is unknown.
       clear_known_from: flashes before t0 are unseen, so "clear" can't be stated before this time.
-    Raises DataGap if any 20 s file in the window is missing."""
+    file_starts must be the 20 s slot starts (multiples of GLM_FILE_S): the reader maps each LCFA file's start stamp, which
+    carries tenths of a second, to its slot. Raises DataGap if any 20 s file in the window is missing, the first one included."""
     t0, t1 = window
     have = set(file_starts)
     t = t0 - (t0 % GLM_FILE_S)
@@ -135,6 +142,8 @@ def lightning_clearance(flashes, file_starts, venue, window):
             alerts.append({"start": ft, "last_flash": ft, "flashes": 1})
     for a in alerts:
         a["all_clear"] = a["last_flash"] + CLEAR_AFTER_S if a["last_flash"] + CLEAR_AFTER_S <= t1 else None
+        a["onset_censored"] = a["start"] - t0 < CLEAR_AFTER_S
+        a["end_censored"] = a["all_clear"] is None
     return {"alerts": alerts, "clear_known_from": t0 + CLEAR_AFTER_S}
 
 

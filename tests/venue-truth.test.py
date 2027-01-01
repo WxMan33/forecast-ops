@@ -209,5 +209,47 @@ check("outcomes: exactly one label per window, from the four", outs <= {"hit", "
 check("evaluate_windows: outcome counts per event", ev["per_event"]["A"]["rain_outcomes"] == {"hit": 1, "missing:mrms_gap": 1}
       and ev["per_event"]["B"]["lightning_outcomes"] == {"missing:glm_missing": 2} and len(ev["outcomes"]) == 4)
 
+# ---- ws9 review: lightning censoring and four boundaries ----
+def raises_gap(fn):
+    try:
+        fn()
+    except E.DataGap:
+        return True
+    return False
+
+
+lw = (0, 7200)
+r = E.lightning_clearance([(1799, *near)], files(*lw), CVG, lw)["alerts"][0]
+check("lightning censoring: first flash 29:59 after t0 -> onset_censored", r["onset_censored"] is True and r["end_censored"] is False)
+r = E.lightning_clearance([(1800, *near)], files(*lw), CVG, lw)["alerts"][0]
+check("lightning censoring: first flash 30:00 after t0 -> not onset_censored", r["onset_censored"] is False)
+r = E.lightning_clearance([(1800, *near), (lw[1] - 1800, *near)], files(*lw), CVG, lw)["alerts"]
+check("lightning censoring: all-clear exactly at t1 is known, not end_censored", len(r) == 2 and r[1]["all_clear"] == lw[1] and r[1]["end_censored"] is False)
+r = E.lightning_clearance([(1800, *near), (lw[1] - 1799, *near)], files(*lw), CVG, lw)["alerts"]
+check("lightning censoring: all-clear after t1 -> end_censored, all_clear None", r[1]["all_clear"] is None and r[1]["end_censored"] is True)
+o = E.lightning_outcome([(lw[1] - 60, *near)], files(*lw), CVG, lw)
+check("lightning outcome: a censored alert is a hit with its flag", o["outcome"] == "hit" and o["clearance"]["alerts"][0]["end_censored"] is True)
+o = E.lightning_outcome([(60, *near)], files(*lw), CVG, lw)
+check("lightning outcome: an onset-censored alert is a hit with its flag", o["outcome"] == "hit" and o["clearance"]["alerts"][0]["onset_censored"] is True)
+
+_km = E.km
+try:
+    E.km = lambda a, b: E.RAIN_RADIUS_KM
+    check("boundary: a pixel exactly at RAIN_RADIUS_KM counts (inclusive)", E.frame_rate([((0, 0), 3.0)], CVG) == 3.0)
+    E.km = lambda a, b: E.LIGHTNING_RADIUS_KM
+    check("boundary: a flash exactly at LIGHTNING_RADIUS_KM counts (inclusive)",
+          len(E.lightning_clearance([(600, 0, 0)], files(*lw), CVG, lw)["alerts"]) == 1)
+finally:
+    E.km = _km
+ts = list(range(0, 601, 60)) + list(range(841, 14400 + 1, 60)) + [14400]
+check("boundary: a 241 s MRMS gap refuses the window", raises_gap(lambda: E.rain_episodes([(t, 0.0) for t in ts], (0, 14400))))
+ts = list(range(0, 601, 60)) + list(range(840, 14400 + 1, 60))
+check("boundary: a 240 s MRMS gap is allowed", E.rain_episodes([(t, 0.0) for t in ts], (0, 14400)) == [])
+check("boundary: the first GLM file at t0 missing refuses the window",
+      raises_gap(lambda: E.lightning_clearance([], [x for x in files(*lw) if x != 0], CVG, lw)))
+check("boundary: window starting mid-slot needs the slot that contains t0",
+      raises_gap(lambda: E.lightning_clearance([], [x for x in files(0, 3600) if x != 0], CVG, (10, 3600)))
+      and E.lightning_clearance([], files(0, 3600), CVG, (10, 3600))["alerts"] == [])
+
 print("%d failed" % len(FAILS))
 sys.exit(1 if FAILS else 0)
