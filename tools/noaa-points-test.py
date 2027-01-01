@@ -47,13 +47,23 @@ assert m.load_points(root / "points.json")[2] == {"id": "v001", "name": "v001", 
 # precipitation only (Model Blend's commercial Broadcast PoP reads exactly cvg plus cvg-r*: 8 of them, or it is unavailable)
 RING = [f"cvg-r{d}" for d in ("sw", "s", "se", "w", "e", "nw", "n", "ne")]
 SITES = ["cvg", "den", "v001", "demo-a", "demo-b", "dayton", "columbus", "indianapolis", "louisville", "lexington", "kday", "kcmh", "kind", "ksdf", "klex", "denver"]
-assert [p["id"] for p in m.load_points(root / "points.json")] == SITES + RING, "the listed sites, no others"
+assert [p["id"] for p in m.load_points(root / "points.json")] == SITES + RING + ["luk", "hao", "mwo"], "the listed sites, no others"
 for mod in ("gefs", "ens"):
     pts_ = m.load_points(root / "points.json", mod)
     assert [p["id"] for p in pts_] == SITES + RING, mod
     assert all(p.get("fields") == ["precipitation"] for p in pts_ if p["id"] in RING) and all("fields" not in p for p in pts_[:len(SITES)]), "ring: precipitation only"
-for mod in sorted(set(m.MODELS) - {"gefs", "ens"}):
-    assert [p["id"] for p in m.load_points(root / "points.json", mod)] == SITES, f"{mod}: the ring is GEFS's and ENS's only"
+# the three public airports around CVG that the commercial "AM fog nearby" cue reads HRRR visibility at (assets/airport-
+# visibility.js: NWS station metadata KLUK, KHAO, KMWO; assets/point-sources.js airports()): full sites in the HRRR file only,
+# at those same coordinates, or the cue can never fire on the commercial Blend (heads-up#84, ws4's Blend diagnosis)
+FOG_AIRPORTS = {"luk": (39.10583, -84.41583), "hao": (39.36121, -84.52061), "mwo": (39.531, -84.3953)}
+_av = (Path(__file__).parent.parent / "assets" / "airport-visibility.js").read_text()
+for k, (la, lo) in FOG_AIRPORTS.items():
+    assert re.search(rf"id:'{k.upper()}',name:'[^']+',lat:{la},lon:{lo}\b", _av), f"{k}: not at assets/airport-visibility.js's coordinates"
+_hrrr = m.load_points(root / "points.json", "hrrr")
+assert [p["id"] for p in _hrrr] == SITES + list(FOG_AIRPORTS), "hrrr: the listed sites plus the three fog airports"
+assert all((p["lat"], p["lon"]) == FOG_AIRPORTS[p["id"]] and "fields" not in p for p in _hrrr if p["id"] in FOG_AIRPORTS), "fog airports: full sites"
+for mod in sorted(set(m.MODELS) - {"gefs", "ens", "hrrr"}):
+    assert [p["id"] for p in m.load_points(root / "points.json", mod)] == SITES, f"{mod}: the ring is GEFS's and ENS's only, the fog airports HRRR's"
 assert all("models" not in p for p in m.load_points(root / "points.json", "ens")), "the models list never reaches a feed"
 # every built-in quick pick (assets/ops.js PRESETS, shown by the Model Blend and the Event Manager) has a site within 3 km
 # in every collector's list, as assets/point-sources.js siteNear() needs, so it gets the full commercial blend, not "NWS only,
