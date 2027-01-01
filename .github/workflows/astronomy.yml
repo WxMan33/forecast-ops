@@ -30,5 +30,10 @@ jobs:
           git add feeds/iss-cincinnati.json
           git diff --cached --quiet && exit 0
           git commit -m 'data: refresh NASA Cincinnati ISS sightings'
-          git pull --rebase origin main
-          git push origin HEAD:main
+          # retry a lost push race (another job pushed between pull and push; tests/publish-retry.test.js)
+          for try in 1 2 3 4; do
+            if git pull --rebase origin main && git push origin HEAD:main; then exit 0; fi
+            git rebase --abort 2>/dev/null || true   # a conflicted rebase would block every later pull
+            echo "push attempt $try failed"; [ "$try" = 4 ] || sleep $((try * 15))
+          done
+          echo "::error::push failed after 4 attempts"; exit 1

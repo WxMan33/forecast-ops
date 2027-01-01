@@ -35,8 +35,13 @@ jobs:
           git add feeds/rrfs-cvg.json feeds/rrfs-cvg-manifest.json
           git diff --cached --quiet && exit 0
           git commit -m "data: refresh native NOAA RRFS CVG point feed"
-          git pull --rebase
-          git push
+          # retry a lost push race (another job pushed between pull and push; tests/publish-retry.test.js)
+          for try in 1 2 3 4; do
+            if git pull --rebase && git push; then exit 0; fi
+            git rebase --abort 2>/dev/null || true   # a conflicted rebase would block every later pull
+            echo "push attempt $try failed"; [ "$try" = 4 ] || sleep $((try * 15))
+          done
+          echo "::error::push failed after 4 attempts"; exit 1
       - name: Keep run evidence if publishing fails
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

@@ -111,7 +111,8 @@ jobs:
           git commit -m "data: refresh NOAA point files (feeds/points)"
           for try in 1 2 3; do
             if git pull --rebase && git push; then exit 0; fi
-            echo "push attempt $try failed"; sleep $((try * 15))
+            git rebase --abort 2>/dev/null || true   # a conflicted rebase would block every later pull
+            echo "push attempt $try failed"; [ "$try" = 3 ] || sleep $((try * 15))
           done
           exit 1
       - name: Keep this run's files as evidence
