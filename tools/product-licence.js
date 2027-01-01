@@ -38,6 +38,9 @@ function keysOf(e) {
   }
   return [...new Set(out)];
 }
+/* a register path whose host is not one of its entry's hosts would be dropped by keysOf without a word: name it, so the check
+   fails loudly instead (ws13, Q-20) */
+const strayPaths = (reg) => (reg.product_hosts || []).flatMap((e) => (e.paths || []).filter((p) => !(e.hosts || []).includes(p.replace(/^https?:\/\//, '').split('/')[0])).map((p) => `${e.id}: ${p}`));
 function load(file = REGISTER) { return JSON.parse(fs.readFileSync(file, 'utf8')); }
 /* personal-only, from the register's own words (scope, split_by) */
 const personalOnly = (e) => e.personal_only === true || /personal[- ](profile|view)[- ]only|never[- ](in[- ]|on[- ])?the[- ]commercial[- ](profile|path|view)/i.test(`${e.scope || ''} ${e.split_by || ''}`);
@@ -72,6 +75,15 @@ const pageMatcher = (rows) => matcher(rows.filter((r) => r.page));
 /* a proxy upstream is allowed when its row has a proxy verdict (from its entries that are not browser-only, api-* included)
    that is not REJECT or PERSONAL, and its host is not personal-only */
 const proxyAllowed = (r) => !!r && !!r.proxy && !['REJECT', 'PERSONAL'].includes(r.proxy) && !r.personalOnly;
+/* a proxy's address in its source is a base: the proxy adds a path at runtime, so it can reach every key under that base, at a
+   path-segment boundary (https://h.test/rad reaches h.test/rad/ and h.test/rad/x, not h.test/radar/). The base is allowed only
+   if its own row and every row under it are; worst is the strictest proxy verdict among them, for HOLD reporting (ws13, Q-20) */
+function proxyReach(rows, match, u) {
+  const base = u.hostname + u.pathname, row = match(u);
+  const under = rows.filter((r) => r !== row && hostOf(r.key) === u.hostname && (u.pathname.endsWith('/') ? r.key.startsWith(base) && r.key !== base : r.key.startsWith(base + '/')));
+  const all = [row, ...under], worst = all.some((r) => !r || !r.proxy) ? null : all.map((r) => r.proxy).sort((a, b) => RANK[b] - RANK[a])[0];
+  return { row, under, allowed: all.every(proxyAllowed), worst };
+}
 /* a page request in the default or commercial view: the reason it fails, or null */
 const commercialViolation = (u, pageRow, pers) => { const r = pageRow(u);
   if (pers.has(u.hostname)) return 'personal-only host'; if (r && r.page === 'PERSONAL') return 'PERSONAL row'; return null; };
@@ -101,5 +113,5 @@ function render(snap) {
     '', `Register note: ${esc(snap.product_hosts_note || '')}`, ''];
   return L.join('\n');
 }
-module.exports = { browserOnly, VERDICTS, pVerdict, badVerdicts, load, rowsOf, matcher, pageMatcher, proxyAllowed, commercialViolation, personalOnly, personalHosts, render, keysOf, REGISTER, TABLE, PERSONAL };
+module.exports = { strayPaths, proxyReach, browserOnly, VERDICTS, pVerdict, badVerdicts, load, rowsOf, matcher, pageMatcher, proxyAllowed, commercialViolation, personalOnly, personalHosts, render, keysOf, REGISTER, TABLE, PERSONAL };
 if (require.main === module) { fs.writeFileSync(TABLE, render(load())); console.log('wrote ' + path.relative(root, TABLE)); }

@@ -35,6 +35,15 @@ const snap = PL.load(), rows = PL.rowsOf(snap), match = PL.matcher(rows), person
 const pageRow = PL.pageMatcher(rows);
 /* 1. the table */
 check(fs.readFileSync(PL.TABLE, 'utf8') === PL.render(snap), `table: docs/product-licence.md is exactly what tools/licence/register.json (${snap.revision}) generates (run node tools/product-licence.js)`);
+const strayCheck = (reg) => ({ ok: !PL.strayPaths(reg).length, name: `table: every register path is on one of its entry's hosts (${PL.strayPaths(reg).join('; ') || 'none stray'})` });
+{ const c = strayCheck(snap); check(c.ok, c.name); }
+/* ws9: the real verdict, pinned on the register plus one stray path in memory */
+{ const ed = JSON.parse(JSON.stringify(snap)), e = ed.product_hosts.find((x) => x.id === 'page-spc-nwsmaps');
+  if (e) (e.paths = e.paths || []).push('elsewhere.example.com/x/');
+  const c = strayCheck(ed); check(!!e && !c.ok && c.name.includes('page-spc-nwsmaps: elsewhere.example.com/x/'), `rule: the real stray-path check fails on the register plus a stray path on page-spc-nwsmaps (${c.name})`); }
+{ const st = { product_hosts: [{ id: 's', hosts: ['s.test'], paths: ['s.test/a/', 'https://s.test/d/', 'https://t.test/b/', 'u.test/c'], verdict: { P: 'CLEAR' } }, { id: 'o', hosts: ['v.test/own/'], paths: ['v.test/own/x'], verdict: { P: 'CLEAR' } }] };
+  const got = PL.strayPaths(st).join('; ');
+  check(got === 's: https://t.test/b/; s: u.test/c; o: v.test/own/x', `rule: a register path off its entry's hosts is named, not dropped silently (${got})`); }
 check(!PL.badVerdicts(snap).length, `table: every register P verdict is exactly CLEAR, HOLD or REJECT (${PL.badVerdicts(snap).join('; ') || 'all known'})`);
 check(rows.length >= 20 && rows.every((r) => { const K = ['CLEAR', 'HOLD', 'REJECT', 'PERSONAL']; return r.entries.length && (r.page === null || K.includes(r.page)) && (r.proxy === null || K.includes(r.proxy)) && (r.page || r.proxy); }), `table: ${rows.length} keys, each from a register entry with a known page or proxy verdict (proxy n/a for browser-only rows)`);
 /* 2. the match rule */
@@ -105,6 +114,16 @@ const ownScope = { product_hosts: [{ id: 'q', scope: 'research; never the commer
 check(PL.personalOnly(ownScope.product_hosts[0]) && PL.commercialViolation(new URL('https://q.test/b'), PL.pageMatcher(PL.rowsOf(ownScope, [])), PL.personalHosts(ownScope, [])) !== null && PL.commercialViolation(new URL('https://api.weather.gov/x'), pageRow, personal) === null, 'rule: a register scope "never the commercial profile" makes its whole host personal-only (the marker list is not needed)');
 check(upstreams('x("https://cache.forecast-ops/" + k); fetch("https://api.weather.gov/points"); g(`https://api.weather.gov/x`)').join() === 'https://api.weather.gov/points,https://api.weather.gov/x', 'rule: the proxy reader skips the cache key and keeps the upstream');
 
+/* 3. proxies: every file under functions/api, at any depth. ws13 (Q-20): an address is a base the proxy adds paths to, so a
+   stricter key under it counts: a whole-host CLEAR with a HOLD path key under it reports HOLD, a REJECT one fails */
+{ const br = PL.rowsOf({ product_hosts: [{ id: 'h', scope: 'whole host', hosts: ['h.test'], verdict: { P: 'CLEAR' } },
+    { id: 'hr', hosts: ['h.test'], paths: ['h.test/radar/'], verdict: { P: 'HOLD' } }, { id: 'hx', hosts: ['h.test'], paths: ['h.test/x/secret.json'], verdict: { P: 'REJECT' } },
+    { id: 'hb', scope: 'in the browser only', hosts: ['h.test'], paths: ['h.test/tiles/'], verdict: { P: 'CLEAR' } }] }, []), bm = PL.matcher(br);
+  const R = (u) => PL.proxyReach(br, bm, new URL(u));
+  const whole = R('https://h.test'), x = R('https://h.test/x'), radar = R('https://h.test/radar/'), rad = R('https://h.test/rad'), ok = R('https://h.test/ok/'), tiles = R('https://h.test/tiles');
+  check(!whole.allowed && whole.under.length === 3 && !x.allowed && radar.allowed && radar.worst === 'HOLD' && rad.allowed && rad.worst === 'CLEAR' && rad.under.length === 0
+    && ok.allowed && ok.worst === 'CLEAR' && !tiles.allowed && R('https://h.test/x/secret.json').row.key === 'h.test/x/secret.json',
+    'rule: a proxy base reaches every key under it at a path-segment boundary (REJECT and browser-only keys under it fail, a HOLD key reports HOLD, /rad does not reach /radar/)'); }
 /* 3. proxies: every file under functions/api, at any depth */
 const walk = (p) => (fs.statSync(p).isDirectory() ? fs.readdirSync(p).sort().flatMap((f) => walk(path.join(p, f))) : [p]);
 const proxyFiles = (dir) => walk(dir).filter((f) => /\.m?js$/.test(f));
@@ -114,15 +133,22 @@ const proxyFiles = (dir) => walk(dir).filter((f) => /\.m?js$/.test(f));
   const got = proxyFiles(tmp).map((f) => path.relative(tmp, f).split(path.sep).join('/')).sort(); fs.rmSync(tmp, { recursive: true, force: true });
   check(got.join() === ['a/b/c.js', 'a/d.mjs', 'top.js'].join(), `rule: the proxy file listing reaches nested folders, takes .js and .mjs, skips .txt (${got.join(', ')})`); }
 const fnDir = path.join(root, 'functions/api');
-for (const d of fs.readdirSync(fnDir).sort()) {
-  for (const f of proxyFiles(path.join(fnDir, d))) {
-    const ups = upstreams(fs.readFileSync(f, 'utf8'));
-    for (const u of ups) { const r = match(new URL(u)), host = new URL(u).host + new URL(u).pathname;
-      check(PL.proxyAllowed(r), `proxy /api/${d}: ${host} has a row whose proxy verdict is not REJECT or PERSONAL (${r ? r.key + ' ' + r.proxy : 'no row'})`);
-      if (r && r.proxy === 'HOLD') console.log(`HOLD proxy /api/${d}: ${host} (${r.entries.map((e) => e.id).join(', ')})`); }
-  }
-}
-
+/* every proxy address against a register: one result per address (ok, the line, and a HOLD line if any), shared by the real
+   run and the in-memory register test below (ws9) */
+const proxyChecks = (reg) => { const rs = PL.rowsOf(reg), m = PL.matcher(rs), out = [];
+  for (const d of fs.readdirSync(fnDir).sort()) for (const f of proxyFiles(path.join(fnDir, d))) for (const u of upstreams(fs.readFileSync(f, 'utf8'))) {
+    const x = PL.proxyReach(rs, m, new URL(u)), r = x.row, host = new URL(u).host + new URL(u).pathname;
+    const under = x.under.map((k) => `${k.key} ${k.proxy || 'n/a'}${k.personalOnly ? ' personal-only' : ''}`).join(', ');
+    out.push({ ok: x.allowed, name: `proxy /api/${d}: ${host} and every key under it have a proxy verdict that is not REJECT or PERSONAL (${r ? r.key + ' ' + (r.proxy || 'n/a') : 'no row'}${under ? '; under it: ' + under : ''})`,
+      hold: x.allowed && x.worst === 'HOLD' ? `HOLD proxy /api/${d}: ${host} (${[r, ...x.under].filter((k) => k.proxy === 'HOLD').map((k) => k.entries.map((e) => e.id).join(', ')).join('; ')})` : null }); }
+  return out; };
+for (const c of proxyChecks(snap)) { check(c.ok, c.name); if (c.hold) console.log(c.hold); }
+/* ws9: the real verdict, pinned on the register plus one REJECT key under the NWS proxy's base in memory */
+{ const ed = JSON.parse(JSON.stringify(snap));
+  ed.product_hosts.push({ id: 'test-nws-radar', scope: 'radar path only', hosts: ['api.weather.gov'], paths: ['api.weather.gov/radar/'], verdict: { P: 'REJECT' } });
+  const bad = proxyChecks(ed).filter((c) => !c.ok), base = proxyChecks(snap).filter((c) => !c.ok);
+  check(!base.length && bad.length > 0 && bad.every((c) => c.name.startsWith('proxy /api/nws: api.weather.gov/') && c.name.includes('api.weather.gov/radar/ REJECT')),
+    `rule: the real proxy check fails /api/nws alone on the register plus a REJECT key at api.weather.gov/radar/ (${bad.length} failing: ${bad.map((c) => c.name.split(' and ')[0]).join(', ')})`); }
 /* 3b. the analytics beacon, read statically: it never sends from localhost or an automated browser, so the crawl can't see
    it. A customer page that loads assets/beta-analytics.js sends to the endpoint in assets/beta-config.js for real visitors
    who have not opted out; that endpoint needs a row, and a HOLD one is reported like a page-load HOLD. */
@@ -147,8 +173,16 @@ const NOW = Date.parse('2026-11-11T13:30:00Z'), CORS = { 'Access-Control-Allow-O
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 const own = (u) => { let m; if (u.hostname === 'wxman33.github.io' && (m = u.pathname.match(/^\/forecast-ops\/(.+)$/))) return m[1];
   if (u.hostname === 'raw.githubusercontent.com' && (m = u.pathname.match(/^\/WxMan33\/forecast-ops\/main\/(.+)$/))) return m[1]; return null; };
-const server = http.createServer((req, res) => { const f = path.resolve(root, decodeURIComponent(new URL(req.url, 'http://x').pathname).slice(1) || 'index.html');
-  if (!f.startsWith(root)) { res.writeHead(403); return res.end(); }
+/* a file under dir, by path segment (a sibling such as dir + "-evil" is not under it) */
+const inside = (dir, f) => f === dir || f.startsWith(dir + path.sep);
+/* the local server's request path -> a status or a file: a malformed escape is 400, not a crash, and a path that leaves root is 403 */
+const resolveUnder = (dir, reqUrl) => { let p; try { p = decodeURIComponent(new URL(reqUrl, 'http://x').pathname); } catch { return { status: 400 }; }
+  const f = path.resolve(dir, p.slice(1) || 'index.html'); return inside(dir, f) ? { file: f } : { status: 403 }; };
+{ const d = path.join(path.sep, 'srv', 'site'), a = resolveUnder(d, '/%E0%A4%A'), b = resolveUnder(d, '/..%2Fsite-evil/x.html'), c = resolveUnder(d, '/..%2F..%2Fetc/passwd'), e = resolveUnder(d, '/docs/a%20b.html'), g = resolveUnder(d, '/');
+  check(a.status === 400 && b.status === 403 && c.status === 403 && e.file === path.join(d, 'docs', 'a b.html') && g.file === path.join(d, 'index.html') && inside(d, d) && !inside(d, d + '-evil'),
+    'rule: the local server answers a malformed escape with 400, refuses a sibling folder of root with 403, and serves paths under root'); }
+const server = http.createServer((req, res) => { const { status, file: f } = resolveUnder(root, req.url);
+  if (status) { res.writeHead(status); return res.end(); }
   fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); res.end(d); }); });
 /* never hang: a browser that dies mid-crawl must fail the step, not hold the CI job until its time limit */
 setTimeout(() => { console.error('FAIL product-hosts-check: no result after 20 minutes (browser stalled or crashed)'); process.exit(2); }, 20 * 60 * 1000).unref();
