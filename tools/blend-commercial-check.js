@@ -46,7 +46,8 @@ function longNbm() { const f = at('nbm', 4), last = Date.parse(f.times[f.times.l
 /* NBM PoP (SYNTHETIC values, labelled): the 4 h old NBM sample with the collector's nbm_pop field added, 35 % in every
    1 h window to f048 and a 90 % 6 h window after it, which must never reach an hourly figure */
 function popNbm() { const f = at('nbm', 4), c = Date.parse(f.cycle); f.units = { ...f.units, nbm_pop: '%' };
-  f.points.forEach((p) => Object.values(p.members).forEach((b) => { b.hourly.nbm_pop = f.times.map((t) => (Date.parse(t) - c <= 48 * 3600e3 ? 35 : null));
+  /* 35% to f048, with one 55% at f040 (day 2, before NBM's hourly chances end), so day 2's partial cell must be the max of its covered hours */
+  f.points.forEach((p) => Object.values(p.members).forEach((b) => { b.hourly.nbm_pop = f.times.map((t) => (Date.parse(t) - c === 40 * 3600e3 ? 55 : Date.parse(t) - c <= 48 * 3600e3 ? 35 : null));
     b.intervals = { ...(b.intervals || {}), nbm_pop: [{ s: new Date(c + 48 * 3600e3).toISOString().slice(0, 16) + 'Z', e: new Date(c + 54 * 3600e3).toISOString().slice(0, 16) + 'Z', v: 90 }] }; }));
   f.synthetic = 'NBM PoP values are synthetic (tools/blend-commercial-check.js)'; return f; }
 /* a synthetic RRFS point feed at CVG (schema 1, as feeds/rrfs-cvg.json) */
@@ -79,9 +80,10 @@ function ringFile(model, n, wetShare) { const H = 3600e3, cycle = Date.parse('20
       Array.from({ length: 56 }, (_, i) => cycle + i * 3 * H).map((s) => ({ s: iso(s), e: iso(s + 3 * H), v: s === s0 && m < Math.round(n * wetShare) ? 1 : 0 })) } }])) })) }; }
 
 /* nws: 'grid' answers the NWS forecast grid with 503 (the points lookup and text forecast still answer); 'all' answers every
-   api.weather.gov request with 503. saved: a saved location (with its own zone) instead of one in the address. Service
+   api.weather.gov request with 503. saved: a saved location (with its own zone) instead of one in the address (link: and the
+   address too, as pages link to each other with ?lat=&lon=). Service
    workers are blocked, so no cached answer hides the outage. */
-async function open(browser, base, where, { profile = 'commercial', hrrr = false, ring = false, page = 'blend.html', nbm = null, aifs = null, nws = null, saved = null } = {}) {
+async function open(browser, base, where, { profile = 'commercial', hrrr = false, ring = false, page = 'blend.html', nbm = null, aifs = null, nws = null, saved = null, link = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/New_York', serviceWorkers: 'block' });
   const st = { meteo: 0, outside: {}, points: {}, errors: [] };
   await ctx.route('**/*', async (r) => {
@@ -107,11 +109,18 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       return a ? r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }) : r.fulfill({ status: 404, headers: CORS, body: '' }); }
     return r.fulfill({ status: 404, headers: CORS, body: '' });
   });
+  /* CI's Chromium 130 (an older ICU) writes a weekday and an hour asked for in one call as "Thu, 5 PM" (ws4, 8263437747); emulated
+     here on every browser, so a Blend text that joins them fails these checks wherever they run */
+  await ctx.addInitScript(() => { const old = (o) => o && o.weekday && o.hour && !o.month, comma = (s) => s.replace(/^(\w{3}),? /, '$1, ');
+    const F = Intl.DateTimeFormat;
+    Intl.DateTimeFormat = function (l, o) { const d = new F(l, o); if (old(o)) { const f = d.format; Object.defineProperty(d, 'format', { value: (x) => comma(f(x)) }); } return d; };
+    Intl.DateTimeFormat.prototype = F.prototype; Intl.DateTimeFormat.supportedLocalesOf = F.supportedLocalesOf;
+    const ls = Date.prototype.toLocaleString; Date.prototype.toLocaleString = function (l, o) { const s = ls.call(this, l, o); return old(o) ? comma(s) : s; }; });
   await ctx.addInitScript(() => { localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('beta_analytics_optout', '1'); });
   if (saved) await ctx.addInitScript((l) => { if (!sessionStorage.getItem('saved_set')) { localStorage.setItem('ops_cvg_default_v1', 'true'); localStorage.setItem('ops_loc', JSON.stringify(l)); sessionStorage.setItem('saved_set', '1'); } }, saved);
   const p = await ctx.newPage(); p.on('pageerror', (e) => st.errors.push(e.message));
   await p.clock.install({ time: new Date(NOW - 60000) }); await p.clock.pauseAt(new Date(NOW));
-  await p.goto(`${base}/${page === 'index.html' ? '' : page}?${profile ? `data=${profile}` : ''}${saved ? '' : `${profile ? '&' : ''}lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name)}`}`);
+  await p.goto(`${base}/${page === 'index.html' ? '' : page}?${profile ? `data=${profile}` : ''}${saved && !link ? '' : `${profile ? '&' : ''}lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name)}`}`);
   if (page === 'index.html') {   /* Home: wait for its source line, then read it and the first period card */
     for (let i = 0; i < 120 && !(await p.evaluate(() => (document.getElementById('sumMsg') || {}).textContent || '').catch(() => '')); i++) { await p.clock.runFor(250); await new Promise((r) => setTimeout(r, 40)); }
     await p.clock.runFor(2000);
@@ -140,7 +149,7 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
   { const P = require('../assets/ops-point.js'), f = popNbm(), ms = f.times.map((t) => Date.parse(t)).filter((m, i, a) => i === 0 || m - a[i - 1] === 3600e3);
     const B = { ms, models: {} }, got = PS.assemble(B, { files: PS.SOURCES.map((s) => (s.file === 'nbm' ? f : null)), RF: null, where: RRFS_AT, params: {}, P, now: NOW });
     const pp = ((B.models.ncep_nbm_conus || { h: {} }).h.precipitation_probability || []).filter((v) => v != null);
-    check(pp.length > 0 && pp.every((v) => v === 35), `module: NBM PoP fills NBM's hourly precipitation probability, never the 6 h window (${[...new Set(pp)].join(',') || 'none'})`);
+    check(pp.length > 0 && pp.every((v) => v === 35 || v === 55) && !pp.includes(90), `module: NBM PoP fills NBM's hourly precipitation probability, never the 6 h window (${[...new Set(pp)].join(',') || 'none'})`);
     check(got.used.some((u) => u.id === 'ncep_nbm_conus' && u.pop === 'NBM PoP') && /max hourly PoP is NBM PoP/.test(PS.summary(got, true)), `module: the source line names NBM PoP (${PS.summary(got, true).slice(-90)})`);
     const B2 = { ms, models: {} }, g2 = PS.assemble(B2, { files: PS.SOURCES.map((s) => (s.file === 'nbm' ? at('nbm', 4) : null)), RF: null, where: RRFS_AT, params: {}, P, now: NOW });
     check(!g2.used.some((u) => u.pop) && !/NBM PoP/.test(PS.summary(g2, true)), 'module: a file without nbm_pop credits no NBM PoP'); }
@@ -209,6 +218,19 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       const col = await p.evaluate(() => { const th = [...document.querySelectorAll('#daily thead th')], i = th.findIndex((h) => /Max hourly/.test(h.textContent));
         return { head: i < 0 ? '' : th[i].textContent.replace(/\s+/g, ' ').trim(), cells: [...document.querySelectorAll('#daily tbody tr')].map((r) => (r.children[i] || {}).textContent || '') }; });
       check(/NBM PoP/.test(col.head) && col.cells[0] === '35%' && !col.cells.includes('90%'), `NBM PoP: the column says NBM PoP and day 1 shows 35% (${col.head}: ${col.cells.join(' / ')})`);
+      /* P12.1: day 2 runs past NBM's last hourly chance (f048, read from the file): the highest over its covered hours (a hand count
+         from the file), marked "to <hour>", titled with where the chances end; never the 6 h window's 90%. Failed on a2c96922 ("—"). */
+      { const NB = popNbm(), c0 = Date.parse(NB.cycle), hrs = NB.times.map((x, i) => [Date.parse(x), NB.points[0].members.deterministic.hourly.nbm_pop[i]]).filter(([, v]) => v != null);
+        const end = Math.max(...hrs.map(([m]) => m)), d2s = Date.parse('2026-11-13T05:00Z'), want = Math.max(...hrs.filter(([m]) => m >= d2s && m <= end).map(([, v]) => v));
+        const at = (o) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', ...o }).format(new Date(end)), endTxt = `${at({ weekday: 'short' })} ${at({ hour: 'numeric' })}`.replace(/\s+/g, ' ');
+        const d2 = await p.evaluate(() => { const th = [...document.querySelectorAll('#daily thead th')], i = th.findIndex((h) => /Max hourly/.test(h.textContent)), tr = document.querySelector('#daily tbody tr[data-k="2026-11-13"]');
+          const s = tr && tr.children[i] && tr.children[i].querySelector('[data-pop-partial]'), dt = [...document.querySelectorAll('#daily tr.detrow[data-for="2026-11-13"] dt')].find((x) => /Max hourly/.test(x.textContent));
+          return { text: tr ? tr.children[i].textContent.replace(/\s+/g, ' ').trim() : '', title: s ? s.title.replace(/\s+/g, ' ') : '', txt: dt && dt.nextElementSibling ? dt.nextElementSibling.textContent.replace(/\s+/g, ' ') : '',
+            d3: (document.querySelector('#daily tbody tr[data-k="2026-11-14"]') || { children: [] }).children[i]?.textContent.trim() }; });
+        const hr = endTxt.replace(/^\w+,? /, '');
+        check(want === 55 && end - c0 === 48 * 3600e3 && d2.text === `${want}% to ${hr}` && d2.title === `NBM hourly chances end ${endTxt} EST; the highest over the hours before that`,
+          `NBM PoP: day 2, where the hourly chances end, shows the highest over its covered hours (${want}%) marked "to ${hr}", titled with the end (${d2.text} | ${d2.title})`);
+        check(d2.txt.includes(`${want}% (to ${hr}: NBM hourly chances end ${endTxt} EST`) && d2.d3 === '—', `NBM PoP: the day's text copy carries the same note; the next day (no hourly chance) stays — (${d2.txt} | ${d2.d3})`); }
       check(/max hourly PoP is NBM PoP/.test(t.msg) && st.meteo === 0, `NBM PoP: the source line names it; still no Open-Meteo (${t.msg.slice(-80)})`);
       { const lab = await p.evaluate(() => ({ tab: [...document.querySelectorAll('#tabs .tab')].map((b) => b.textContent.trim()).find((x) => /precip chance/i.test(x)) || '',
           tile: [...document.querySelectorAll('#tiles .tile')].map((e) => e.innerText.replace(/\s+/g, ' ')).find((x) => /24 h precip/i.test(x)) || '' }));
@@ -258,6 +280,15 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       { const a = await tl(); check(a.afterControls && a.shown && !a.controlsOpen && a.n === 1, `ring files, 390 px phone: with the controls folded, the tools sit just under them and stay visible (${JSON.stringify(a)})`); }
       const ph = await p.evaluate(() => [...document.querySelectorAll('#daily tbody tr[data-k]')].map((r) => Math.round(r.getBoundingClientRect().height)));
       check(Math.max(...ph) <= 44, `ring files, 390 px phone: every day row is at most 44 px tall (${ph.join(', ')})`);
+      /* P12.2 (ws8's condition): the ens. 0.01" column and Broadcast PoP read the same span wherever their window edges coincide
+         (both 3-hourly here), so the two columns in one row can't drift apart */
+      { const both = await p.evaluate(() => { const th = [...document.querySelectorAll('#daily thead th')], ec = th.findIndex((x) => x.textContent.startsWith('Ens. chance'));
+          return [...document.querySelectorAll('#daily tbody tr[data-k]')].map((r) => { const b = [...r.cells].find((td) => /egional/.test(td.title || ''));
+            const eT = (r.cells[ec].querySelector('span[title]') || {}).title || '', h = eT.match(/windows ending this day \(\w{3} (\d{1,2} [AP]M) to \w{3} (\d{1,2} [AP]M) [A-Z]{3,4}\)/);
+            return { k: r.dataset.k, ens: h ? `${h[1]}–${h[2]}` : '',
+              bc: b ? ((b.title.match(/windows (\d{1,2} [AP]M–\d{1,2} [AP]M)/) || [])[1] || '') : '' }; }).filter((r) => r.ens && r.bc); }); // Broadcast PoP's span is in its tooltip (train A, Brad's dense table)
+        check(both.length >= 3 && both.every((r) => r.ens === r.bc),
+          `ring files: the ens. 0.01" span equals Broadcast PoP's on every day both show one, tooltip to tooltip (${both.map((r) => `${r.k.slice(5)} ${r.ens} = ${r.bc}`).join(' | ') || 'none'})`); }
       check(!st.errors.length, `ring files: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
     { const { ctx, p, st, t } = await open(browser, base, sim.VENUES.cvg);
@@ -309,10 +340,26 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
          "—" titled "a forecast window crosses midnight" where one doesn't), and a gust past the hourly data says so */
       { const c = await p.evaluate(() => { const col = (name) => [...document.querySelectorAll('#daily thead th')].findIndex((x) => x.textContent.startsWith(name));
           const ec = col('Ens. chance'), gc = col('Peakgust'), rows = [...document.querySelectorAll('#daily tbody tr[data-k]')];
-          return rows.map((r) => ({ k: r.dataset.k, ens: r.cells[ec].textContent.trim(), gust: r.cells[gc].textContent.trim(),
-            open: (r.cells[ec].querySelector('[data-chance-open]') || {}).title || '', ends: (r.cells[gc].querySelector('[data-gust-ends]') || {}).title || '' })); });
-        check(c.some((r) => /^\d+%$/.test(r.ens)), `Blend, commercial: the ensemble 0.01" chance has a value on days the window members decide (${c.map((r) => r.ens).join(' ')})`);
-        check(c.some((r) => r.open) && c.filter((r) => r.open).every((r) => r.ens === '—' && /crosses midnight/.test(r.open)), `Blend, commercial: an undecided day shows "—" titled "a forecast window crosses midnight" (${c.filter((r) => r.open).map((r) => r.k).join(' ') || 'none'})`);
+          return rows.map((r) => ({ k: r.dataset.k, ens: r.cells[ec].textContent.trim().replace(/\s+/g, ' '), gust: r.cells[gc].textContent.trim(),
+            open: (r.cells[ec].querySelector('[data-chance-open]') || {}).title || '', ends: (r.cells[gc].querySelector('[data-gust-ends]') || {}).title || '',
+            span: (r.cells[ec].querySelector('[data-chance-span]') || {}).dataset?.chanceSpan || '', title: (r.cells[ec].querySelector('span[title]') || {}).title || '',
+            det: ([...document.querySelectorAll(`#daily tr.detrow[data-for="${r.dataset.k}"] dt`)].find((x) => /Ens\. chance/.test(x.textContent)) || {}).nextElementSibling?.textContent || '' })); });
+        /* P12.2 (ws4/ws8): the members' 3-hourly windows end at 03Z, not Eastern midnight (05Z), which left most days undecided ("—",
+           a2c96922). Each day is now the span of windows ending in it, 10 PM to 10 PM EST: every day GEFS covers has a %, its span
+           and dates in the title and the row's details (the cell shows just the %, as Broadcast PoP: Brad's dense table); none undecided. Nov 16 (GEFS alone) matches a hand count from the file. */
+        const G8 = at('gefs', 8), gEnd = Date.parse(G8.times[G8.times.length - 1]), H = 3600e3, endOf = (k) => Date.parse(k + 'T05:00Z') + 24 * H;
+        const cov = c.filter((r) => endOf(r.k) - 6 * H <= gEnd);
+        check(cov.length >= 5 && cov.every((r) => /^\d+%$/.test(r.ens) && r.span === '10 PM–10 PM EST' && /windows ending this day \(\w{3} 10 PM to \w{3} 10 PM EST\)/.test(r.title) && /windows ending this day \(\w{3} 10 PM to \w{3} 10 PM EST\)/.test(r.det)) && !c.some((r) => r.open),
+          `Blend, commercial: every day GEFS covers has the ensemble 0.01" chance over the windows ending that day, 10 PM–10 PM EST, just the % in the cell, the span in the title and in the row's details for touch; none undecided (${c.map((r) => `${r.ens} ${r.span}`).join(' | ')}; details: ${(cov[0] || {}).det})`);
+        { const s0 = Date.parse('2026-11-16T03:00Z'), mem = Object.values(G8.points.find((x) => x.id === 'cvg').members).map((m) => m.intervals.precipitation.filter((w) => Date.parse(w.e) > s0 && Date.parse(w.e) <= s0 + 24 * H));
+          /* GEFS alone counts that day (ENS isn't loaded; the RRFS ensemble ends Nov 14, so it takes no part): wet = members whose 8
+             windows ending in the span sum to 0.01 in. or more (the file is in mm: 0.254 mm), n = members with all 8 windows. Pages
+             round a chance to the nearest 5 % (stats.roundProbability: Math.round(v / 5) * 5, as Broadcast PoP's O.pct5), so
+             8 of 31 = 25.8 % shows 25 % */
+          const kept = mem.filter((w) => w.length === 8 && w.every((x) => x.v != null)), wet = kept.filter((w) => w.reduce((t, x) => t + Math.max(0, x.v), 0) >= 0.254 - 1e-9).length;
+          const raw = (100 * wet) / kept.length, want = Math.round(raw / 5) * 5, d = c.find((r) => r.k === '2026-11-16');
+          check(d && d.ens === `${want}%` && d.span === '10 PM–10 PM EST' && kept.length === 31 && /^Share of 31 ensemble members \(GEFS only\) with/.test(d.title),
+            `Blend, commercial: Nov 16 matches a hand count of the GEFS file's windows ending that day: ${wet} of ${kept.length} GEFS members = ${raw.toFixed(1)}%, nearest 5% = ${want}%; the title names GEFS only (page ${d && d.ens}; ${d && d.title.slice(0, 60)})`); }
         check(c.some((r) => r.ends) && c.every((r) => r.gust !== '—' || (r.ends && /Hourly data ends here/.test(r.ends))) && c.every((r) => !r.ends || r.gust === '—'),
           `Blend, commercial: every gust dash past the hourly data is titled "Hourly data ends here" (${c.map((r) => r.gust + (r.ends ? '*' : '')).join(' ')})`); }
       const lastDay = new Date(nbEnd).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
@@ -322,6 +369,23 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       const PSm = require('../assets/point-sources.js'), d0 = Date.parse('2026-11-17T23:00Z');
       check(PSm.horizon([{ name: 'NBM', end: d0 - 3600e3 }], d0, d0 + 86400e3) === null, 'horizon: no line when no file runs past the NWS grid');
       await ctx.close(); }
+    /* P12.2 at DEN on its own zone (a saved location with its zone, all NWS down, as below): Mountain midnight is 07Z, so the days
+       are the windows ending in them: every day GEFS covers has a chance, the dry days unchanged from a2c96922, and the span reads
+       11 PM–11 PM MST */
+    { const DEN = { name: 'Denver Airport', lat: 39.8561, lon: -104.6737 }, { ctx, p, st } = await open(browser, base, DEN, { nbm: longNbm(), nws: 'all', saved: { ...DEN, tz: 'America/Denver' } });
+      await p.selectOption('#days', '14'); await p.click('#runBtn');
+      for (let i = 0; i < 80 && !(await p.evaluate(() => !/Requesting/.test(document.getElementById('runMsg').textContent)).catch(() => false)); i++) { await p.clock.runFor(250); await new Promise((r) => setTimeout(r, 40)); }
+      await p.clock.runFor(2000);
+      const c = await p.evaluate(() => { const ec = [...document.querySelectorAll('#daily thead th')].findIndex((x) => x.textContent.startsWith('Ens. chance'));
+        return { msg: document.getElementById('runMsg').textContent, rows: [...document.querySelectorAll('#daily tbody tr[data-k]')].map((r) => ({ k: r.dataset.k, ens: r.cells[ec].textContent.trim().replace(/\s+/g, ' '),
+          span: (r.cells[ec].querySelector('[data-chance-span]') || {}).dataset?.chanceSpan || '' })) }; });
+      const G8 = at('gefs', 8), gEnd = Date.parse(G8.times[G8.times.length - 1]), H = 3600e3, cov = c.rows.filter((r) => Date.parse(r.k + 'T07:00Z') + 18 * H <= gEnd);
+      /* passes on a2c96922 too: the dry days, with no rain in a window crossing midnight, were decided then and read the same now */
+      check(/times in MST/.test(c.msg) && cov.length >= 6 && cov.slice(0, 5).every((r) => /^0%/.test(r.ens)), `Blend, commercial at DEN (MST): the dry days read 0% as before (${cov.slice(0, 5).map((r) => r.ens).join(' | ')})`);
+      /* fails on a2c96922 at Nov 17: Mountain midnight (07Z) misses the 06Z edges too, and that day's rain sat in a window crossing it */
+      check(cov.every((r) => /^\d+%/.test(r.ens)), `Blend, commercial at DEN (MST): every day GEFS covers has the ensemble 0.01" chance (${c.rows.map((r) => r.ens).join(' | ')})`);
+      check(cov.every((r) => r.span === '11 PM–11 PM MST'), `Blend, commercial at DEN: the days are the windows ending in them, 11 PM–11 PM MST (${cov.map((r) => r.span || 'no span').join(' | ')})`);
+      check(!st.errors.length && st.meteo === 0, 'Blend, commercial at DEN: no page errors, no Open-Meteo'); await ctx.close(); }
     /* NWS down (heads-up #84; reproduced on main bf646aa3 at CVG: NO DATA with seven fresh point files loaded). With the
        grid failing, our point files still draw the forecast on the NWS point's zone; the grid is not used or named as used,
        the chip reads PARTIAL DATA. With all of NWS down, a saved location's own zone is used; without one, nothing is
@@ -342,6 +406,15 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
         : t.rows === 0 && /time zone couldn't be looked up/.test(t.msg)),
         `all NWS down, saved zone ${tz}: ${drawn ? 'drawn from the point files in that zone, PARTIAL DATA' : 'a fixed offset is not a zone, so nothing is drawn'} (${t.rows} days; ${t.chip}; ${t.msg.slice(0, 120)}…)`);
       await ctx.close(); }
+    /* P12.3 (ws4): a link to the saved point (?lat=&lon=, as every page links) keeps that point's own zone (saved, or the venue
+       picked from search), so with all NWS down Model Blend draws our point files on it, PARTIAL DATA, instead of NO DATA (failed
+       on the parent: the address dropped the zone). A pin anywhere else has no zone: still NO DATA, saying why */
+    { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { nws: 'all', link: true, saved: { name: 'CVG Airport', ...RRFS_AT, tz: 'America/New_York' } });
+      check(st.meteo === 0 && !st.errors.length && t.rows >= 5 && /^PARTIAL DATA/.test(t.chip) && /used: NBM /.test(t.msg) && /times in EST/.test(t.msg),
+        `all NWS down, a link to the saved venue: drawn from the point files on the venue's zone, PARTIAL DATA (${t.rows} days; ${t.chip}; ${t.msg.slice(0, 120)}…)`); await ctx.close(); }
+    { const { ctx, st, t } = await open(browser, base, { lat: 39.0550, lon: -84.6650, name: 'Pin near the airport' }, { nws: 'all', link: true, saved: { name: 'CVG Airport', ...RRFS_AT, tz: 'America/New_York' } });
+      check(st.meteo === 0 && !st.errors.length && t.rows === 0 && /^NO DATA/.test(t.chip) && /local time zone couldn't be looked up/.test(t.msg),
+        `all NWS down, a pin near the CVG site with no venue (the saved zone is another point's): NO DATA, saying why (${t.rows} days; ${t.chip}; ${t.msg.slice(0, 120)}…)`); await ctx.close(); }
     /* no profile in the address: Model Blend opens on the commercial profile (assets/ops-data.js) */
     { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: '' });
       check(st.meteo === 0 && /Commercial profile/.test(t.msg), `default, no data= in the address: the commercial profile, no Open-Meteo request (${st.meteo})`);

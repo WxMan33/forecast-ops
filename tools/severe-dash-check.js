@@ -88,16 +88,18 @@ server.listen(0, '127.0.0.1', async () => {
   if (shots) fs.mkdirSync(shots, { recursive: true });
   try {
     /* a fresh run at CVG */
-    const ok = await open(browser, base, CVG, nbmFile(), undefined, 'severe-dash-desktop.png');
+    const cyc = Math.floor(Date.now() / H) * H - 2 * H; // one cycle for the fresh-run cases and the expected peak time
+    const ok = await open(browser, base, CVG, nbmFile({ cycle: cyc }), undefined, 'severe-dash-desktop.png');
     check(ok.freshShown && ok.chips.length === 1 && ok.chips[0].state === 'fresh' && /^NBM \d\dZ$/.test(ok.chips[0].text), 'fresh run: one NBM chip with its cycle', JSON.stringify(ok.chips));
-    /* the peak (hour 10 of a run 2 h old) starts 7 h after this hour: its weekday and hour at CVG, on whatever day this runs
-       (the weekday was once written in as "Thu", which held only on Thursdays) */
-    const peakAt = Math.floor(Date.now() / H) * H + 7 * H, ny = (o) => new Date(peakAt).toLocaleString('en-US', { timeZone: 'America/New_York', ...o });
+    /* the peak is the hour ending at the fixture's hour 10, so it starts 9 h after the fixture's own cycle: its weekday and
+       hour at CVG, on whatever day this runs (the weekday was once written in as "Thu", which held only on Thursdays). From
+       the cycle, never a second Date.now(), so an hour that turns over mid-run can't move it (ws13's nit on 075cc9ef) */
+    const peakAt = cyc + 9 * H, ny = (o) => new Date(peakAt).toLocaleString('en-US', { timeZone: 'America/New_York', ...o });
     const wantRow = `Next 24 h up to 55% · HIGH ${ny({ weekday: 'short' })} ${ny({ hour: 'numeric' })}`;
     check(ok.row && ok.row.state === 'ok' && ok.row.text === wantRow, `summary: the next-24-h peak and its tier word (55% → HIGH, the page tier word) and its hour, the card's own value ("${wantRow}")`, ok.row && ok.row.text);
     /* CI's older Chromium (ICU) writes a weekday with an hour as "Thu, 5 PM" (PR 323): emulated here, the row still reads "Thu 5 PM" */
     { const oldIcu = `(() => { const f = Date.prototype.toLocaleString; Date.prototype.toLocaleString = function (l, o) { const s = f.call(this, l, o); return o && o.weekday && o.hour && !o.month ? s.replace(/^(\\w{3}) /, '$1, ') : s; }; })();`;
-      const old = await open(browser, base, CVG, nbmFile(), undefined, null, oldIcu);
+      const old = await open(browser, base, CVG, nbmFile({ cycle: cyc }), undefined, null, oldIcu);
       check(old.row && old.row.text === wantRow, `summary under an older ICU (weekday and hour joined with a comma): still "${wantRow}"`, old.row && old.row.text); }
     /* ws13 (review of #323): the strip's first column counts only from now, the same window as "Next 24 h". At 16:30Z (the
        12-18Z column), an 80% hour at 14-15Z, already past, must not colour that column or reach the summary */

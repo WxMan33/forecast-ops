@@ -113,6 +113,15 @@ async function cacheChecks() {
     ok(/>Search by LocationIQ\.com<\/a>/.test(a) && /href="https:\/\/locationiq\.com"/.test(a) && /Data © <a href="https:\/\/www\.openstreetmap\.org\/copyright"[^>]*>OpenStreetMap<\/a> contributors, <a href="https:\/\/opendatacommons\.org\/licenses\/odbl\/1-0\/"[^>]*>ODbL 1\.0<\/a>/.test(a), `LocationIQ attribution with the OSM ODbL credit: ${a}`); }
   global.location = { origin: "https://raw.githack.com" }; await V.search("TQL Stadium");
   ok(/nominatim\.openstreetmap\.org/.test(calls[2]) && !/pk\.beta/.test(calls[2]), "the demo host's search never carries the LocationIQ token");
+/* P12.3 (ws4): the location the Ops search box sets from a picked result carries the venue's IANA zone by state, and none for
+   an unknown state (never a guess) */
+eq(V.asLocation({ name: "Paul Brown Stadium", state: "OH", lat: 39.0955, lon: -84.5161 }, "Paul Brown Stadium, OH"),
+  { name: "Paul Brown Stadium, OH", lat: 39.0955, lon: -84.5161, tz: "America/New_York" }, "pick: an Ohio result carries America/New_York");
+eq(V.asLocation({ name: "Somewhere", state: "ZZ", lat: 10, lon: 20 }, "Somewhere"), { name: "Somewhere", lat: 10, lon: 20 }, "pick: an unknown state carries no zone");
+eq(V.asLocation({ name: "Lincoln venue", address: "1 Main St, Lincoln, NE 68508", lat: 40.81, lon: -96.7 }).tz, "America/Chicago", "pick: the state from the address (Lincoln, NE): Central");
+/* tzGuess is the venue's state, with split states cut by longitude (the Event Manager's fallback): exact in single-zone states,
+   approximate within a few km of a zone line. Pinned here so the rule can't drift (ws4) */
+eq([V.asLocation({ name: "North Platte", state: "NE", lat: 41.1239, lon: -100.7654 }).tz, V.asLocation({ name: "Scottsbluff", state: "NE", lat: 41.8666, lon: -103.6672 }).tz],
+  ["America/Chicago", "America/Denver"], "pick: a split state by longitude: North Platte, NE Central; Scottsbluff, NE Mountain");
   console.log(`ok - ${n} venue search checks passed`);
 }
-

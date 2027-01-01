@@ -552,7 +552,8 @@
     $("runBtn").disabled = true; O.beginLoad(null); com = null; renderCommercial();
     $("runMsg").className = "msg"; $("runMsg").textContent = "Requesting the NWS forecast and our NOAA point files (commercial profile, no Open-Meteo)…";
     const [nw, ...files] = await Promise.all([O.Data.loadNWS(where), ...WC.SOURCES.map((s) => O.Data.getJSON(O.Data.pointsUrl(s.file), 10).catch(() => null))]);
-    let tz = "UTC"; try { tz = await O.Data.nwsZone(where.lat, where.lon); } catch (e) { /* times stay in UTC */ }
+    /* no NWS zone: the venue's or our site's own zone, else null (UTC, labelled unknown), never a guess (P12) */
+    let tz = null; try { tz = await O.Data.nwsZone(where.lat, where.lon); } catch (e) { tz = WC.zoneFor(files, where, O.Data.validZone(O.location.tz)); /* the point's own zone, as Model Blend */ }
     if (my !== runGen) return;
     $("runBtn").disabled = false;
     com = { inputs: { nw, files, where, now: Date.now() }, tz };
@@ -591,6 +592,8 @@
      source stops with a dot there; a range where an interval crosses the window's start is a thin band. Never summed */
   let amtChart = null;
   function amtRunChart(r, tz) {
+    /* tz null: the zone is unknown, so times in UTC say so (never O.tzShort(null), which would show the browser's zone) */
+    const zl = tz ? O.tzShort(tz) : window.WinterCommercial.FOLD.tzUnknown; tz = tz || "UTC";
     if (amtChart) { amtChart.destroy(); amtChart = null; }
     const cv = $("amtChart"); if (!cv) return;
     const RT = window.WinterCommercial.runTotals(r, C.nws), box = cv.closest("[data-wc-run]");
@@ -605,8 +608,8 @@
         ds.push({ label: `${L.name}, upper end of range`, data: L.pts.map((p) => (p ? +p.hi.toFixed(2) : null)), borderWidth: 0, pointRadius: 0, fill: "-1", backgroundColor: c + "33", spanGaps: false, order: 2, hideTip: true });
     });
     const base = O.chartBase({ labels, hours: times.map(O.hourOf), nowIdx: -1, unit: '"', dec: 1, yTitle: "in", beginAtZero: true });
-    const at = (m) => `${window.WinterCommercial.when(m, tz, true)} ${O.tzShort(tz)}`;
-    $("amtLegend").innerHTML = RT.lines.map((L) => `<span data-run-line="${L.id}"><i class="sw" style="background:${col[L.id]}${L.official ? ";height:4px" : ""}"></i>${O.esc(L.name)}${L.gap ? ` · no value for ${O.esc(window.WinterCommercial.span(L.gap, tz))} ${O.esc(O.tzShort(tz))}, so no running total past ${O.esc(at(L.gap.s))} ○` : L.short && L.end ? ` · its run ends ${O.esc(at(L.reach && L.reach > L.end ? L.reach : L.end))}; the line stops at ${O.esc(at(L.end))}, the last whole block ●` : ""}</span>`).join("");
+    const at = (m) => `${window.WinterCommercial.when(m, tz, true)} ${zl}`;
+    $("amtLegend").innerHTML = RT.lines.map((L) => `<span data-run-line="${L.id}"><i class="sw" style="background:${col[L.id]}${L.official ? ";height:4px" : ""}"></i>${O.esc(L.name)}${L.gap ? ` · no value for ${O.esc(window.WinterCommercial.span(L.gap, tz))} ${O.esc(zl)}, so no running total past ${O.esc(at(L.gap.s))} ○` : L.short && L.end ? ` · its run ends ${O.esc(at(L.reach && L.reach > L.end ? L.reach : L.end))}; the line stops at ${O.esc(at(L.end))}, the last whole block ●` : ""}</span>`).join("");
     amtChart = new Chart(cv, { type: "line", data: { labels, datasets: ds }, options: base.options, plugins: base.plugins });
   }
   function renderCommercial() {
@@ -655,7 +658,7 @@
     if (!comEns.files) { comReset(); return; }
     const R = WD.read({ files: comEns.files, where: com.inputs.where, weights: Object.fromEntries(C.config.winter.models.map((m) => [m.id, m.w])), now: com.inputs.now });
     O.creditEcmwf(!!R.used.ens); // ECMWF's credit and terms show in the footer while the ECMWF ENS file is used
-    const tz = com.tz, s = Math.floor(com.inputs.now / 3600e3) * 3600e3, e = s + (+$("win").value || 72) * 3600e3;
+    const tz = com.tz || "UTC", s = Math.floor(com.inputs.now / 3600e3) * 3600e3, e = s + (+$("win").value || 72) * 3600e3;
     const loc = (m) => C.time.toLocal(m, tz), when = (m) => O.fmtWhen(loc(m)), esc = O.esc;
     const notUsed = [...R.missing, ...R.notHere].map((m) => `${esc(m.name)}: ${esc(m.why)}`).join(" · ");
     dCard.hidden = false;

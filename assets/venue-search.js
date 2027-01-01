@@ -147,6 +147,14 @@
     return ZONE[st];
   }
 
+  /* The location a picked result sets (Ops' search box): its name and point, and its zone by state (tzGuess) when one is known,
+     so pages can use it where the NWS gives none (P12). No zone for an unknown state: none is guessed. */
+  function asLocation(p, name) {
+    const loc = { name: name || p.name, lat: +p.lat, lon: +p.lon }, tz = tzGuess(p);
+    if (tz) loc.tz = tz;
+    return loc;
+  }
+
   /* ---------------- browser: cached, rate-limited search ---------------- */
   const CACHE = "venue_geo_v3:", DAY = 864e5;
   const store = () => { try { return root.localStorage; } catch (e) { return null; } };
@@ -301,7 +309,7 @@
     return { search: go, set(v) { q.value = v; } };
   }
 
-  const api = { provider, attribution, tzGuess, parse, decide, formatAddress, km, search, picker, pinDialog, SAME_PLACE_KM, splitLocation, resolve, MATCH_KM, matchNote };
+  const api = { provider, attribution, tzGuess, asLocation, parse, decide, formatAddress, km, search, picker, pinDialog, SAME_PLACE_KM, splitLocation, resolve, MATCH_KM, matchNote };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.VenueSearch = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

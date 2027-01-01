@@ -125,6 +125,9 @@ const GRID = { properties: { updateTime: iso(NOW - H), validTimes: `${iso(D0)}/P
     { validTime: `${iso(D0 + 6 * H)}/PT6H`, value: [{ weather: 'snow', coverage: 'likely', intensity: 'moderate' }] },
     { validTime: `${iso(D0 + 12 * H)}/PT3H`, value: [{ weather: 'freezing_rain', coverage: 'chance', intensity: 'light' }] }] } } };
 let grid = GRID;
+/* EARLY: GRID with its snow in the 00-06Z Dec 27 interval (Sat 7 PM - Sun 1 AM EST), which began before the window opens
+   (Sat 10 PM EST): the onset is marked as already under way, never clipped to the window's start (ws3's note, P10) */
+const EARLY = JSON.parse(JSON.stringify(GRID)); EARLY.properties.snowfallAmount.values.forEach((x, k) => (x.value = k === 0 ? 25.4 : 0));
 /* NIGHT: GRID with its snow and ice moved overnight. Snow 03-06Z Dec 28 (PT3H, Sun 10 PM - Mon 1 AM EST) crosses midnight;
    ice 05-08Z Dec 28 (PT3H) starts at 12 AM EST. Both are windows, never "from" a time (Brad, via ws0) */
 const NIGHT = JSON.parse(JSON.stringify(GRID));
@@ -152,8 +155,9 @@ const nbmChance = (pct) => { const f = JSON.parse(JSON.stringify(SAMPLE.nbm)); f
     ['ptype_probability_snow', 'ptype_probability_ice_pellets', 'ptype_probability_freezing_rain'].forEach((k) => { if (h[k]) h[k][i] = k === 'ptype_probability_snow' && on ? pct : 0; }); if (h.snowfall && h.snowfall[i] != null) h.snowfall[i] = 0; }); });
   return f; };
 const NBM9 = nbmChance(9), NBM10 = nbmChance(10);
+let nwsAllDown = false; // the NWS points lookup fails too (a full NWS outage)
 function nws(u) {
-  const p = u.pathname;
+  const p = u.pathname; if (nwsAllDown) return null;
   if (p.startsWith('/points/')) return { properties: { gridId: 'ILN', gridX: 30, gridY: 40, timeZone: 'America/New_York', forecast: 'https://api.weather.gov/gridpoints/ILN/30,40/forecast',
     forecastHourly: 'https://api.weather.gov/gridpoints/ILN/30,40/forecast/hourly', forecastGridData: 'https://api.weather.gov/gridpoints/ILN/30,40', relativeLocation: { properties: { city: 'Hebron', state: 'KY' } } } };
   if (/\/forecast(\/hourly)?$/.test(p)) return { properties: { updateTime: iso(NOW - H), periods: [] } };
@@ -179,8 +183,8 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
 /* every word a reader can see, with each fold opened; the source line's own "no Open-Meteo" is the one allowed mention */
 const meteoWords = (p) => p.evaluate(() => { document.querySelectorAll('details').forEach((d) => { d.open = true; });
   return (document.body.innerText.replace(/\bno Open-Meteo/gi, '').match(/[^.\n]*Open-Meteo[^.\n]*/gi) || []).map((x) => x.trim()); });
-async function open(browser, base, where, { profile = 'commercial', phone = false, files = FILES, win = null, nwsGrid = GRID, oldIcu = false } = {}) {
-  grid = nwsGrid;
+async function open(browser, base, where, { profile = 'commercial', phone = false, files = FILES, win = null, nwsGrid = GRID, oldIcu = false, nwsDown = false, saved = null } = {}) {
+  grid = nwsGrid; nwsAllDown = nwsDown;
   const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'America/New_York' } : { viewport: { width: 1280, height: 960 }, timezoneId: 'America/New_York' });
   const st = { restricted: {}, outside: {}, points: [], errors: [] }, key = (u) => u.hostname + u.pathname.split('/').slice(0, 3).join('/');
   await ctx.route('**/*', async (r) => {
@@ -202,7 +206,7 @@ async function open(browser, base, where, { profile = 'commercial', phone = fals
       formatToParts(d) { const p = super.formatToParts(d);
         return p.map((x, i) => (x.type !== 'literal' ? x : this.wh && p[i - 1] && p[i - 1].type === 'weekday' ? { type: 'literal', value: ', ' } : this.h && p[i + 1] && p[i + 1].type === 'dayPeriod' ? { type: 'literal', value: '\u202f' } : x)); } }
     Intl.DateTimeFormat = Old; });
-  await ctx.addInitScript((w) => { localStorage.setItem('beta_analytics_optout', '1'); localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('ops_cvg_default_v1', 'true'); if (w) localStorage.setItem('ops_winter_win', JSON.stringify(w)); }, win);
+  await ctx.addInitScript((w) => { localStorage.setItem('beta_analytics_optout', '1'); localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('ops_cvg_default_v1', 'true'); if (w.win) localStorage.setItem('ops_winter_win', JSON.stringify(w.win)); if (w.saved) localStorage.setItem('ops_loc', JSON.stringify(w.saved)); }, { win, saved });
   const p = await ctx.newPage(); p.on('pageerror', (e) => st.errors.push(e.message));
   await p.clock.install({ time: new Date(NOW - 60000) }); await p.clock.pauseAt(new Date(NOW));
   await p.goto(`${base}/winter.html?${profile ? `data=${profile}&` : ''}lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name)}`);
@@ -348,6 +352,11 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(/^wet/.test(v.leadKind) && /snow from Sun 2 PM EST \(NBM guidance\)/.test(v.lead),
         `snow late in its block: "snow from" is the first hour with any amount (the trace at Sun 2 PM EST), not the block start or the first hour over 0.05" (${v.lead.slice(0, 240)})`);
       check(!st.errors.length, 'snow late in its block: no page errors'); await ctx.close(); }
+    /* a window that began before now: named in full and marked "already under way", never clipped (P10) */
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { nwsGrid: EARLY, files: { nbm: SAMPLE.nbm, hrrr: SAMPLE.hrrr } }), v = await read(p);
+      check(/snow forecast Sat 7 PM – Sun 1 AM EST \(NWS; already under way\)/.test(v.lead), `under way: a window that began before now is named in full and marked "already under way" (${(v.lead.match(/: [^.]*/) || [''])[0]})`);
+      check(/ice forecast Sun 7 AM – 1 PM EST \(NWS\)/.test(v.lead), `under way: a window still ahead carries no mark (${(v.lead.match(/ice[^;.]*/) || [''])[0]})`);
+      check(!st.errors.length, 'under way: no page errors'); await ctx.close(); }
     /* block and window onsets (NWS intervals over 1 h, NBM 6 h windows) read as windows, also across midnight */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { nwsGrid: NIGHT, files: { nbm: NBM6, hrrr: SAMPLE.hrrr } }), v = await read(p);
       check(/snow forecast Sun 10 PM – Mon 1 AM EST \(NWS\)/.test(v.lead), `overnight: the NWS snow window crossing midnight reads "Sun 10 PM – Mon 1 AM" (${(v.lead.match(/: [^.]*/) || [''])[0]})`);
@@ -372,6 +381,34 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
     { const { ctx, p } = await open(browser, base, AIRPORT, { nwsGrid: DRY }); await p.waitForSelector('.wc-ptype tbody tr', { state: 'attached' });
       const f = await p.evaluate(() => [...document.querySelectorAll('.wc-ptype tr.wc-fold')].map((t) => t.textContent));
       check(f.length > 0 && f.some((x) => /no precipitation type from NWS/.test(x)), `NWS dry: the fold still names the NWS as giving no type (${(f[0] || '').slice(0, 110)})`); await ctx.close(); }
+    /* 1i. the NWS fully down (its points lookup too): the zone is never guessed. At our public site (within 3 km) its own zone is
+       used; with no known zone the times stay in UTC and say so (P12, the standing rule in #84 8225489823) */
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { nwsDown: true }), v = await read(p);
+      check(/\(Sat 10 PM – Tue 10 PM EST\)/.test(v.lead) && !/UTC/.test(v.lead), `NWS down at the CVG site: the lead's times are in the site's own zone, EST, never UTC (${v.lead.slice(0, 160)})`);
+      check(!st.errors.length && !Object.keys(st.restricted).length, 'NWS down at the CVG site: no page errors, no Open-Meteo'); await ctx.close(); }
+    /* ws9: the run-total legend's times carry the same label, never the browser's zone (O.tzShort(null)). SYNTHETIC: the CVG
+       site renamed (zz1), so the files still draw lines there but no site zone is known; the NWS is down */
+    { const anon = (f) => { const g = JSON.parse(JSON.stringify(f)); g.points.forEach((x) => { if (x.id === 'cvg') x.id = 'zz1'; }); return g; };
+      const { ctx, p, st } = await open(browser, base, AIRPORT, { nwsDown: true, files: { nbm: anon(SNOWY), hrrr: anon(HRRRSNOW) } });
+      const leg = await p.evaluate(() => (document.getElementById('amtLegend') || {}).textContent || '');
+      check(/\d{1,2} [AP]M UTC: the location's time zone is unknown/.test(leg) && !/\b(EST|EDT|CST|CDT|MST|MDT|PST|PDT|GMT[+-]\d)/.test(leg),
+        `NWS down, no zone known: the run-total legend's times say "UTC: the location's time zone is unknown" and name no other zone (${leg.slice(0, 200)})`);
+      check(!st.errors.length, 'NWS down, no zone known: no page errors'); await ctx.close(); }
+    { const { ctx, p, st } = await open(browser, base, DOWNTOWN, { nwsDown: true }), v = await read(p);
+      check(/UTC: the location's time zone is unknown/.test(v.lead) && !/EST|EDT|CST|MST|PST/.test(v.lead), `NWS down, no site near: the times stay in UTC and say the zone is unknown, never a guessed zone (${v.lead.slice(0, 200)})`);
+      check(!st.errors.length && !Object.keys(st.restricted).length, 'NWS down, no site near: no page errors, no Open-Meteo'); await ctx.close(); }
+    /* the venue picked there: its own zone (venue-search.js, by state; Central here so it can't be the site's or a default) */
+    { const { ctx, p, st } = await open(browser, base, DOWNTOWN, { nwsDown: true, saved: { ...DOWNTOWN, tz: 'America/Chicago' } }), v = await read(p);
+      check(/\(Sat 9 PM – Tue 9 PM CST\)/.test(v.lead) && !/UTC/.test(v.lead), `NWS down at a picked venue: the venue's own zone (${v.lead.slice(0, 160)})`);
+      check(!st.errors.length && !Object.keys(st.restricted).length, 'NWS down at a picked venue: no page errors'); await ctx.close(); }
+    /* a fixed offset saved as a zone is not a zone (as Model Blend): UTC, labelled unknown */
+    { const { ctx, p } = await open(browser, base, DOWNTOWN, { nwsDown: true, saved: { ...DOWNTOWN, tz: 'EST' } }), v = await read(p);
+      check(/UTC: the location's time zone is unknown/.test(v.lead), `NWS down, "EST" saved as the zone: not used, UTC labelled unknown (${v.lead.slice(0, 160)})`); await ctx.close(); }
+    { const { ctx, p } = await open(browser, base, DOWNTOWN, { nwsDown: true, saved: { ...AIRPORT, tz: 'America/Chicago' } }), v = await read(p);
+      check(/UTC: the location's time zone is unknown/.test(v.lead) && !/CST/.test(v.lead), `NWS down, a venue zone saved for another point: not used (${v.lead.slice(0, 160)})`); await ctx.close(); }
+    { const WC = require('../assets/winter-commercial.js');
+      check(WC.zoneFor([FILES.nbm], { lat: 39.8561, lon: -104.6737 }, null) === 'America/Denver' && WC.zoneFor([FILES.nbm], DOWNTOWN, null) === null && WC.zoneFor([], AIRPORT, null) === null
+        && WC.zoneFor([FILES.nbm], AIRPORT, 'America/Chicago') === 'America/Chicago', 'zoneFor: the den site is Mountain; no site near or no file: null; a picked venue wins'); }
     /* 1b. NBM odds to f054 in the file: the lead quotes the highest single 6 h period for more than 0.1" and 1", with the
        period, never a sum, and says the odds stop at f054 (Tue 1 AM EST); no signal tier is made from them */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: ODDS54, hrrr: SAMPLE.hrrr } }), v = await read(p);
@@ -561,6 +598,48 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
         check(/data-lead="signal"/.test(sig) && /No source gives snow or ice amounts for this window, but snow shows in HRRR guidance in this window/.test(sig) && !/No measurable snow or ice is forecast/.test(sig),
           `type only, no amount source: "No source gives snow or ice amounts for this window, but snow shows in HRRR guidance" (${(sig.match(/data-lead="signal"><b>[^<]*/) || [''])[0]})`);
         check(/data-lead="dry-partial"/.test(dry) && !/No source covers this window/.test(dry), `HRRR-only dry (NWS down, no NBM): a partial dry headline from the HRRR's reach, never "No source covers" (${(dry.match(/data-lead="[a-z-]+"/) || [''])[0]})`);
+        /* ws9 (rebase onto train A): an HRRR snow window that began before the page's window opens reads as the NBM's and the
+           NWS's do: named in full and marked "already under way" (P10). SYNTHETIC: a 3 h HRRR value from 2 h before the window's
+           start (an hourly one can't start before an hour-aligned window) */
+        { const early = { ...hrrrOnly(true, []), iv: { hrrr: [{ s: s0 - 2 * H, e: s0 + H, v: 5 }] }, amounts: [{ s: s0, e: s0 + 6 * H, nbm: null, nwsSnow: null, nwsIce: null, hrrr: { covers: true, upper: 0.2 } }] };
+          const h = WC.leadHtml(early, 'America/New_York'), want = `${WC.span({ s: s0 - 2 * H, e: s0 + H }, 'America/New_York')}`;
+          check(/data-lead="wet-hrrr"/.test(h) && /\(HRRR guidance; already under way\)/.test(h) && h.includes(`snow possible ${want}`),
+            `under way, HRRR: an HRRR window that began before the window opens is named in full and marked "(HRRR guidance; already under way)" (${(h.match(/: snow[^;<]*;[^<]*?\)/) || [''])[0]})`); }
+        /* ws13's QA (P12.5): hourly HRRR snow already falling when the window opens (from 2 h before; the window opens now). The
+           hour ending at the window's start has snow, so the onset, clipped to the start by the hourly values, is still marked;
+           the wording stays "snow from <start>". A dry hour before the start is a new onset, never marked. SYNTHETIC */
+        { const hourly = (from) => Array.from({ length: 6 }, (_, k) => ({ s: s0 + (from + k) * H, e: s0 + (from + k + 1) * H, v: 3 }));
+          const mk = (iv) => ({ ...hrrrOnly(true, []), iv: { hrrr: iv }, amounts: [{ s: s0, e: s0 + 6 * H, nbm: null, nwsSnow: null, nwsIce: null, hrrr: { covers: true, upper: 0.5 } }] });
+          const on = WC.leadHtml(mk(hourly(-2)), 'America/New_York'), off = WC.leadHtml(mk(hourly(0)), 'America/New_York'), t0 = WC.when(s0, 'America/New_York', true);
+          check(/data-lead="wet-hrrr"/.test(on) && on.includes(`snow from ${t0} EST (HRRR guidance; already under way)`),
+            `under way, HRRR hourly: snow falling in the hour before the window opens is marked, "snow from ${t0} EST (HRRR guidance; already under way)" (${(on.match(/: snow from [^<]*?\)/) || [''])[0]})`);
+          check(off.includes(`snow from ${t0} EST (HRRR guidance)`) && !/already under way/.test(off),
+            `under way, HRRR hourly: snow starting as the window opens (the hour before dry) is not marked (${(off.match(/: snow[^;<]*?\)/) || [''])[0]})`); }
+        /* ws4 (P12.5): NWS ice goes through the same onTxt as snow, so an hourly NWS ice onset at the window's start whose hour
+           before is icy is marked too (iceParts, the guidance ice lines, is P27 and untouched). SYNTHETIC */
+        { const iceH = (from) => Array.from({ length: 4 }, (_, k) => ({ s: s0 + (from + k) * H, e: s0 + (from + k + 1) * H, v: 0.5 }));
+          const mkI = (iv) => ({ ...hrrrOnly(false, []), used: {}, nwsOk: true, nwsReason: null, nwsReach: s0 + 72 * H, reach: null, iv: { nwsIce: iv },
+            amounts: [{ s: s0, e: s0 + 6 * H, nbm: null, nwsSnow: { covers: true, upper: 0 }, nwsIce: { covers: true, upper: 0.08 }, hrrr: null }] });
+          const onI = WC.leadHtml(mkI(iceH(-2)), 'America/New_York'), offI = WC.leadHtml(mkI(iceH(0)), 'America/New_York'), t0 = WC.when(s0, 'America/New_York', true);
+          check(onI.includes(`ice from ${t0} EST (NWS; already under way)`),
+            `under way, NWS ice hourly: ice in the hour before the window opens is marked, "ice from ${t0} EST (NWS; already under way)" (${(onI.match(/: ice from [^<]*?\)/) || onI.match(/data-lead="[^"]*"><b>[^<]*/) || [''])[0]})`);
+          check(offI.includes(`ice from ${t0} EST (NWS)`) && !/already under way/.test(offI),
+            `under way, NWS ice hourly: ice starting as the window opens (the hour before dry) is not marked (${(offI.match(/: ice from [^<]*?\)/) || [''])[0]})`); }
+        /* ws9's review of P12.5: each snow source's started() call, the previous hour's "above 0" and its "1 h or less" each have a
+           case of their own. SYNTHETIC */
+        { const hr = (from, n = 6) => Array.from({ length: n }, (_, k) => ({ s: s0 + (from + k) * H, e: s0 + (from + k + 1) * H, v: 3 }));
+          const t0 = WC.when(s0, 'America/New_York', true), cut = (h) => (h.match(/: snow from [^<]*?\)/) || h.match(/data-lead="[^"]*"><b>[^<]*/) || [''])[0];
+          const nwsS = { ...hrrrOnly(false, []), used: {}, nwsOk: true, nwsReason: null, nwsReach: s0 + 72 * H, reach: null, iv: { nwsSnow: hr(-2) },
+            amounts: [{ s: s0, e: s0 + 6 * H, nbm: null, nwsSnow: { covers: true, upper: 0.5 }, nwsIce: { covers: true, upper: 0 }, hrrr: null }] };
+          const nbmS = { ...hrrrOnly(false, []), used: { nbm: {} }, notHere: [], nbmReach: s0 + 72 * H, reach: s0 + 72 * H, iv: { nbm: hr(-2) },
+            amounts: [{ s: s0, e: s0 + 6 * H, nbm: { covers: true, upper: 0.5 }, nwsSnow: null, nwsIce: null, hrrr: null }] };
+          const hrr = (iv) => ({ ...hrrrOnly(true, []), iv: { hrrr: iv }, amounts: [{ s: s0, e: s0 + 6 * H, nbm: null, nwsSnow: null, nwsIce: null, hrrr: { covers: true, upper: 0.5 } }] });
+          const a1 = WC.leadHtml(nwsS, 'America/New_York'), a2 = WC.leadHtml(nbmS, 'America/New_York');
+          const b0 = WC.leadHtml(hrr([{ s: s0 - H, e: s0, v: 0 }, ...hr(0)]), 'America/New_York'), c3 = WC.leadHtml(hrr([{ s: s0 - 3 * H, e: s0, v: 3 }, ...hr(0)]), 'America/New_York');
+          check(a1.includes(`snow from ${t0} EST (NWS; already under way)`), `under way, NWS snow hourly: snow in the hour before the window opens is marked (${cut(a1)})`);
+          check(a2.includes(`snow from ${t0} EST`) && /snow from [^<]*?\(NBM[^)<]*; already under way\)/.test(a2), `under way, NBM hourly: snow in the hour before the window opens is marked (${cut(a2)})`);
+          check(b0.includes(`snow from ${t0} EST (HRRR guidance)`) && !/already under way/.test(b0), `under way, HRRR hourly: a previous hour with 0 snow is not marked (${cut(b0)})`);
+          check(c3.includes(`snow from ${t0} EST (HRRR guidance)`) && !/already under way/.test(c3), `under way, HRRR hourly: a 3 h value ending at the window's start is not an hourly start, so not marked (${cut(c3)})`); }
         const B = (h) => s0 + h * H, blk = (k) => ({ s: B(3 * k), e: B(3 * k + 3), nws: null, hrrr: null, nbm: [] });
         const tb = WC.ptypeHtml({ nwsOk: true, nwsGridOk: true, nwsTypeEnd: B(4), used: { nbm: {} }, reach: null, total: { s: B(0), e: B(12) }, ptype: [blk(0), blk(1), blk(2), blk(3)] }, 'America/New_York');
         const straddle = (tb.match(/<tr[^>]*>(?:(?!<\/tr>)[^])*the NWS forecast ends inside this block(?:(?!<\/tr>)[^])*<\/tr>/) || [''])[0];
@@ -672,10 +751,17 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(/0\.00–0\.04/.test(r) && /<td>0\.10<\/td>/.test(e), 'ice amounts: a 0.00–0.04" range stays a range; under 0.005" apart reads as one value'); }
     /* 6. control: the personal profile does ask Open-Meteo, so the guard above would have seen it */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { profile: 'personal' });
+      await p.waitForSelector('#obsCard details.obs-fold', { state: 'attached' }); // read before meteoWords opens every fold
+      const logOpen = await p.evaluate(() => document.querySelector('#obsCard details.obs-fold').open);
       check((await meteoWords(p)).some((x) => /Open-Meteo/.test(x)), 'personal profile: the Open-Meteo wording is kept');
       check(Object.keys(st.restricted).some((k) => /open-meteo/.test(k)), `control: the personal profile requests Open-Meteo (${list(st.restricted)})`);
       const search = await p.evaluate(() => location.search);
-      check(/[?&]data=personal(&|$)/.test(search), `personal profile: the page's own address keeps data=personal, so a reload stays on it (${search})`); await ctx.close(); }
+      check(/[?&]data=personal(&|$)/.test(search), `personal profile: the page's own address keeps data=personal, so a reload stays on it (${search})`);
+      /* Brad's preview list (P11): on personal Winter too, the observation log is closed by default and the guidance heading is
+         "Snow guidance", never accumulation */
+      const pv = await p.evaluate(() => ({ heads: [...document.querySelectorAll('h2.group-title')].map((h) => h.textContent) }));
+      check(logOpen === false, `personal profile: the observation log is closed by default (open=${logOpen})`);
+      check(pv.heads.includes('Snow guidance') && !pv.heads.some((h) => /accumulat/i.test(h)), `personal profile: the guidance heading is "Snow guidance" (${pv.heads.join(' | ')})`); await ctx.close(); }
     /* 7. no profile in the address: Winter opens on the commercial profile (assets/ops-data.js) */
     { const { ctx, st } = await open(browser, base, AIRPORT, { profile: '' });
       check(!Object.keys(st.restricted).length && !st.errors.length, `default, no data= in the address: no Open-Meteo request (${list(st.restricted) || 'none'})`); await ctx.close(); }
