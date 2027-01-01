@@ -408,6 +408,10 @@ table.daily td.num:has(> .rng) { white-space: normal; }
 table.daily td.num .rng { white-space: nowrap; }
 /* a partial day's "n/a · ends 11 PM" note: one line where the table has room, wrapping on phones (below) so it never widens two columns past a 360 px screen */
 table.daily .acc-gap { white-space: nowrap; }
+/* Broadcast PoP's note ("Overnight / Evening · Euro ENS only") breaks only between its parts, and only when the table needs the
+   room (the cell's min-content is its longest part), so desktop widths never scroll sideways and wide screens keep one line */
+table.daily .bp-note { white-space: normal; }
+table.daily .bp-note > span { white-space: nowrap; }
 table.daily th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
 table.daily td.day { white-space: nowrap; font-size: 12px; }
 table.daily .thd { all: unset; cursor: help; display: inline-block; border-bottom: 1px dotted var(--faint); font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; }
