@@ -24,6 +24,9 @@
     {"id": "cvg-re", "name": "CVG ring E (80 km)", "lat": 39.0446, "lon": -83.746, "models": ["gefs", "ens"], "fields": ["precipitation"]},
     {"id": "cvg-rnw", "name": "CVG ring NW (80 km)", "lat": 39.764, "lon": -85.5986, "models": ["gefs", "ens"], "fields": ["precipitation"]},
     {"id": "cvg-rn", "name": "CVG ring N (80 km)", "lat": 39.764, "lon": -84.6723, "models": ["gefs", "ens"], "fields": ["precipitation"]},
-    {"id": "cvg-rne", "name": "CVG ring NE (80 km)", "lat": 39.764, "lon": -83.746, "models": ["gefs", "ens"], "fields": ["precipitation"]}
+    {"id": "cvg-rne", "name": "CVG ring NE (80 km)", "lat": 39.764, "lon": -83.746, "models": ["gefs", "ens"], "fields": ["precipitation"]},
+    {"id": "luk", "name": "Lunken Field (LUK)", "lat": 39.10583, "lon": -84.41583, "models": ["hrrr"]},
+    {"id": "hao", "name": "Butler County (HAO)", "lat": 39.36121, "lon": -84.52061, "models": ["hrrr"]},
+    {"id": "mwo", "name": "Middletown (MWO)", "lat": 39.531, "lon": -84.3953, "models": ["hrrr"]}
   ]
 }
