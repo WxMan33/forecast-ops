@@ -61,6 +61,13 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
     for (let attempt = 0; attempt < 2; attempt++) { await p.click(`${scope} .bx-ppin`); await p.fill(`${scope} .bx-ppin`, ""); await p.keyboard.type(query, { delay: 30 }); if (await has()) break; }
     return () => p.evaluate(([l, s]) => { const b = [...document.querySelectorAll(`${s} .bx-ppres button`)].find((x) => x.innerText.startsWith(l)); if (!b) throw new Error(`city search showed no "${l}"`); b.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); }, [label, scope]);
   };
+  /* Opened with no parameters, event-beta.html shows a labelled sample event (sample weather, not a forecast). Checks of the live
+     briefing open a real event by link instead (?e=, as the Denver case does): the sample's own venue and schedule, tomorrow at
+     Sawyer Point, so the same hours, map and guidance are checked against real forecasts (Q-18) */
+  const realEvent = () => { const add = (d, n) => new Date(Date.parse(d + "T12:00Z") + n * 864e5).toISOString().slice(0, 10);
+    const day = add(new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }), 1);
+    return base + "event-beta.html?e=" + encodeURIComponent(JSON.stringify({ n: "Riverfront Music Night (check)", v: { name: "Sawyer Point, Cincinnati, OH", lat: 39.0966, lon: -84.4996 }, z: "America/New_York",
+      t: { setup: `${day}T12:00`, gates: `${day}T16:30`, start: `${day}T17:00`, end: `${day}T22:00`, teardown: `${add(day, 1)}T00:00` }, g: 25 })); };
   /* each scenario stands alone: a failure is reported and the rest still run */
   const section = async (name, fn) => { const t0 = Date.now(); try { await fn(); } catch (e) { report(false, name, `stopped: ${String(e.message || e).split("\n")[0]}`); } console.log(`  volume · ${name}: ${NETREC.volume(t0).line} · ${Math.round((Date.now() - t0) / 1000)} s`); };
   const pageOk = async (p, errors, status, notice, name) => {
@@ -178,14 +185,20 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
   });
   await section('5. event beta: page loads, Cincinnati map/timeline sync, fir', async () => {
   for (const [dev, opts] of [["desktop", DESK], ["phone", PHONE]]) {
-    const { ctx, p, errors, status, notice } = await go(opts, base + "event-beta.html"); await eventReady(p, "Sawyer");
+    { const { ctx, p, errors, status, notice } = await go(opts, base + "event-beta.html"); await eventReady(p, "Sawyer");
+      /* no parameters: the labelled sample, never a forecast presented as real (the sample has no map or NWS office) */
+      const s = await p.evaluate(() => ({ text: document.getElementById("briefView").innerText, add: [...document.querySelectorAll("a, button")].some((b) => /^\+\s*Add your event$/.test(b.textContent.trim())), office: document.body.dataset.office || "", map: !!document.querySelector(".bx-mapframe iframe") }));
+      report(/\bSAMPLE\b/.test(s.text) && /sample weather \(not a forecast\)/i.test(s.text) && s.add && !s.office && !s.map && !errors.length, `event ${dev}: opens on the labelled sample event (sample weather, not a forecast), with Add your event`,
+        `SAMPLE ${/\bSAMPLE\b/.test(s.text)} · "not a forecast" ${/sample weather \(not a forecast\)/i.test(s.text)} · Add your event ${s.add} · NWS office "${s.office}" · map ${s.map}${errors.length ? " · " + errors.join("; ") : ""}`);
+      await pageOk(p, errors, status, notice, `event ${dev}: sample loads signed out`); await p.screenshot({ path: `${out}/event-sample-${dev}.png` }); await ctx.close(); }
+    const { ctx, p, errors, status, notice } = await go(opts, realEvent()); await eventReady(p, "Sawyer");
     await pageOk(p, errors, status, notice, `event ${dev}: loads signed out`);
     await p.screenshot({ path: `${out}/event-${dev}.png` }); await ctx.close(); }
   /* the hourly charts' selected column (the combined overview chart is gone: the four charts are the one hourly view) */
   const times = (p) => p.evaluate(() => { const m = document.querySelector(".bx-mapwrap"), t = document.querySelector('#evCharts [data-variable=pop] [data-hour][aria-pressed="true"]');
     return { page: +document.body.dataset.selected, chart: t ? +t.dataset.hour : NaN, map: +m.dataset.mapValid, range: m.dataset.range, flag: document.getElementById("mpFlag") && !document.getElementById("mpFlag").hidden ? document.getElementById("mpFlag").innerText.replace(/\s+/g, " ") : null, note: document.getElementById("mpNote") && !document.getElementById("mpNote").hidden ? document.getElementById("mpNote").innerText.replace(/\s+/g, " ") : null }; });
   const same = (t) => t.page === t.chart && (t.range !== "in" || t.page === t.map);
-  { const { ctx, p, errors } = await go(DESK, base + "event-beta.html");
+  { const { ctx, p, errors } = await go(DESK, realEvent());
     /* a burst of guidance requests from the CI machine is occasionally throttled upstream: say what the page showed, reload once */
     if (!(await eventReady(p, "Sawyer"))) { const shown = await p.evaluate(() => (document.getElementById("decision") || {}).textContent || "—"); console.log(`note: Cincinnati event not ready after 2 min (page showed "${shown.trim().slice(0, 80)}"); reloading once`); await p.reload({ waitUntil: "domcontentloaded" }); if (!(await eventReady(p, "Sawyer"))) throw new Error("Cincinnati event did not load after a reload"); }
     /* the four charts are on the page, after "By part of the event" and before "Hour by hour"; "More details" starts closed */
@@ -204,7 +217,7 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
     await p.click("#mpPlay"); await p.waitForTimeout(2600); const mid = await times(p); await p.click("#mpPlay"); await p.waitForTimeout(1200);
     t = await times(p); report(same(t) && t.page !== before - 3600e3 && t.range === "in", "Cincinnati event: play then pause", `paused at page ${iso(t.page)} · chart ${iso(t.chart)} · map ${iso(t.map)} (mid ${iso(mid.page)})`);
     report(!errors.length, "Cincinnati event: no script errors", errors.join("; ") || "none"); await ctx.close(); }
-  { const { ctx, p, errors } = await go(PHONE, base + "event-beta.html"); await eventReady(p, "Sawyer");
+  { const { ctx, p, errors } = await go(PHONE, realEvent()); await eventReady(p, "Sawyer");
     await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(500);
     const r = await p.evaluate(() => { const vh = innerHeight, b = (el) => el && el.getBoundingClientRect(), keys = [...document.querySelectorAll("#keys dt")].map((d) => d.textContent);
       const dd = [...document.querySelectorAll("#keys dd")], bar = document.querySelector(".sch-bar"), ticks = [...document.querySelectorAll(".sch-ticks span")].map((x) => b(x));
@@ -247,7 +260,7 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
 
   /* ---------- 6. event beta in other markets: Indianapolis search, Denver overnight event, slow-response race ---------- */
   await section('6. event beta in other markets: Indianapolis search, Denver ', async () => {
-  { const { ctx, p, errors } = await go(DESK, base + "event-beta.html"); await eventReady(p, "Sawyer");
+  { const { ctx, p, errors } = await go(DESK, realEvent()); await eventReady(p, "Sawyer");
     const choose = await pickCity(p, "Indianapolis", "Indianapolis, IN", ".bx-head"); await choose(); await eventReady(p, "Indianapolis");
     /* body.dataset.office is set only when the NWS gridpoint forecast loaded, from that office (the beta page shows no
        "IND office" caption; #nwsEv now holds the NWS thunder note) */
@@ -262,7 +275,7 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
     report(/8 PM/.test(d.when) && /1 AM MST/.test(d.when) && (d.when.match(/\b\d{4}\b/g) || []).length >= 2 && /Teardown\s+\S+ 1 AM – 2:30 AM/.test(d.phases) && d.tz === "America/Denver", "Denver overnight event keeps the venue clock (planner on Eastern time)", `${d.when} | ${d.phases.split("\n").filter((x) => /^(Event|Teardown)/.test(x)).join(" | ")}`);
     report(d.office === "BOU" && !d.frame && /HRRR map available for Cincinnati Tri-State only/.test(d.map) && !errors.length, "Denver event: NWS BOU, out-of-region map message, briefing usable", `office ${d.office} · map "${d.map.split("\n")[0]}"`);
     await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: `${out}/denver-event-phone.png` }); await ctx.close(); }
-  { const { ctx, p, errors } = await go(DESK, base + "event-beta.html"); await eventReady(p, "Sawyer");
+  { const { ctx, p, errors } = await go(DESK, realEvent()); await eventReady(p, "Sawyer");
     await ctx.route(/api\.open-meteo\.com\/v1\/forecast.*latitude=39\.76/, async (r) => { await new Promise((ok) => setTimeout(ok, 12000)); r.continue().catch(() => {}); });
     const indy = await pickCity(p, "Indianapolis", "Indianapolis, IN", ".bx-head"); await indy(); await p.waitForTimeout(400);
     await p.fill(".bx-head .bx-ppin", ""); const den = await pickCity(p, "Denver", "Denver, CO", ".bx-head"); await den(); await eventReady(p, "Denver");
@@ -705,7 +718,9 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
   /* ---------- 17. simple briefing: site rain chance agrees everywhere; lightning words; printout; schedule presets ---------- */
   await section('17. event briefing: rain chance agreement, lightning wording, two-page printout, schedule presets', async () => {
     const pctVal = (t) => (/^<5%$/.test(t) ? 2.5 : /^(\d+)%$/.test(t) ? +RegExp.$1 : null);
-    { const { ctx, p, errors } = await go(PHONE, base + "event-beta.html");
+    /* both data profiles: the numbers must agree in each, and the printout names the profile's own sources (commercial: the NWS
+       grid and NOAA, never Open-Meteo; personal: Open-Meteo, NWS and NOAA) */
+    for (const prof of ["commercial", "personal"]) { const { ctx, p, errors } = await go(PHONE, realEvent() + "&data=" + prof);
       const ready = await until(p, () => document.querySelector("#evGrid .hg-t") && document.querySelector("#printView .pv-p2") && document.body.dataset.readiness && document.body.dataset.readiness !== "pending", null, 150000);
       const r = ready ? await p.evaluate(() => {
         const phaseCells = [...document.querySelectorAll('#evGrid tr[data-row="phase"] td .hg-v')].map((td) => td.textContent.trim());
@@ -725,27 +740,39 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
       /* "No rain expected" is the card's word for a peak the grid shows as 0% or <5% (BetaStory.precipShowsNone); the printout keeps the number */
       const agree = peaks.length && peaks.every((c) => (c.peak === c.gridMax || (c.peak === "No rain expected" && /^(0%|<5%)$/.test(c.gridMax))) && c.print === c.gridMax);
       const printAgree = r && r.printPops.length === Math.min(24, r.pops.length) && r.printPops.every((v, i) => v === r.pops[i]);
-      const lightOk = r && r.cards.every((c) => /^(Low|Marginal|Elevated|High|Unavailable)( · limited guidance)?$/.test(c.light)) && /Lightning potential\s*(Low|Marginal|Elevated|High|Unavailable|Not available yet)/.test(r.keys) && (!/Lightning potential\s*Low/.test(r.keys) || /Low is not zero/.test(r.keys));
-      report(ready && agree && printAgree && lightOk && r.ensembleInDetails && !r.ensembleInGrid && r.chartTucked && !r.perPhaseTables && !r.jargon && !errors.length,
-        "event briefing: each phase's peak hourly rain chance equals the highest hourly value in the grid for that phase, and the printout shows the same numbers; lightning in plain words (Low says it isn't zero); ensemble share only in Details; one hourly display; no internal jargon",
+      /* lightning in plain words: the four levels on the personal profile; on commercial, lightning is not available (owner
+         decision 8189447422) and every card and the key facts say so, pointing to lightning detection and NWS forecasts */
+      const lightOk = r && (prof === "commercial"
+        ? r.cards.every((c) => c.light === "Not available") && /Lightning potential\s*Not available/.test(r.keys) && /Lightning guidance: not available/.test(r.keys)
+        : r.cards.every((c) => /^(Low|Marginal|Elevated|High|Unavailable)( · limited guidance)?$/.test(c.light)) && /Lightning potential\s*(Low|Marginal|Elevated|High|Unavailable|Not available yet)/.test(r.keys) && (!/Lightning potential\s*Low/.test(r.keys) || /Low is not zero/.test(r.keys)));
+      /* the ensemble share: in Details on the personal profile (its model blend); the commercial briefing has none to show, and
+         neither profile puts it in the hourly grid */
+      const ensOk = r && !r.ensembleInGrid && (prof === "commercial" || r.ensembleInDetails);
+      report(ready && agree && printAgree && lightOk && ensOk && r.chartTucked && !r.perPhaseTables && !r.jargon && !errors.length,
+        `event briefing (${prof}): each phase's peak hourly rain chance equals the highest hourly value in the grid for that phase, and the printout shows the same numbers; lightning in plain words (Low says it isn't zero); ensemble share only in Details; one hourly display; no internal jargon`,
         r ? `${peaks.map((c) => `${c.label}: card ${c.peak} / grid max ${c.gridMax} / print ${c.print} · lightning ${c.light}`).join(" | ")} · print hours match ${printAgree} · ensemble in Details ${r.ensembleInDetails}, in grid ${r.ensembleInGrid} · chart tucked ${r.chartTucked} · jargon ${r.jargon}${errors.length ? " · " + errors.join("; ") : ""}` : "briefing did not load");
       if (ready) {
-        await p.screenshot({ path: `${out}/event-brief-phone-top.png` });
-        await p.evaluate(() => document.getElementById("phases").scrollIntoView()); await p.screenshot({ path: `${out}/event-brief-phone-phases.png` });
-        await p.evaluate(() => document.getElementById("secHourly").scrollIntoView()); await p.screenshot({ path: `${out}/event-brief-phone-hourly.png` });
+        const sfx = prof === "commercial" ? "" : "-personal";
+        await p.screenshot({ path: `${out}/event-brief-phone-top${sfx}.png` });
+        await p.evaluate(() => document.getElementById("phases").scrollIntoView()); await p.screenshot({ path: `${out}/event-brief-phone-phases${sfx}.png` });
+        await p.evaluate(() => document.getElementById("secHourly").scrollIntoView()); await p.screenshot({ path: `${out}/event-brief-phone-hourly${sfx}.png` });
         /* the printout: a real PDF on US Letter, two pages for this single-day event, no controls or map */
         await p.emulateMedia({ media: "print" });
         const shown = await p.evaluate(() => ({ pv: getComputedStyle(document.getElementById("printView")).display, briefShown: document.getElementById("briefView").checkVisibility(), brief: document.getElementById("briefView").checkVisibility() ? "shown" : "hidden", iframes: [...document.querySelectorAll("#printView iframe, #printView button, #printView details, #printView input")].length,
           text: document.getElementById("printView").innerText, fontPt: parseFloat(getComputedStyle(document.querySelector("#printView .pv-t")).fontSize) * 0.75 }));
-        const pdf = await p.pdf({ path: `${out}/event-briefing.pdf`, format: "Letter", preferCSSPageSize: true });
+        const pdf = await p.pdf({ path: `${out}/event-briefing${sfx}.pdf`, format: "Letter", preferCSSPageSize: true });
         const pages = (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) || []).length;
         await p.emulateMedia({ media: "screen" });
         /* the approved two-page brief (tools/event-print-brief-check.js): issue time, schedule as a by-part table, a pointer to
            official NWS warnings rather than an NWS forecast block, and no "Event schedule" or "NWS forecast" headings */
-        const must = ["Forecast issued", "Times are the venue's local time", "What to plan for", "Schedule and weather by part", "official NWS warnings", "Next weather check", "Local time", "Open-Meteo", "National Weather Service"], never = ["Event schedule", "NWS forecast"], has = (m) => shown.text.toLowerCase().includes(m.toLowerCase()); // print CSS uppercases some labels
-        report(pages === 2 && shown.pv === "block" && !shown.briefShown && !shown.iframes && must.every((m) => has(m)) && !never.some((m) => has(m)) && shown.fontPt >= 9,
-          "printout: a two-page US Letter PDF for the single-day sample event, with issue time, time zone, what to plan for, the schedule by part, a pointer to official NWS warnings, next weather check, hourly table and attribution; no controls or map; table text 9 pt or larger",
-          `${pages} pages · print view ${shown.pv}, screen view ${shown.brief} · controls/iframes ${shown.iframes} · table ${shown.fontPt.toFixed(1)} pt · missing: ${must.filter((m) => !has(m)).join(", ") || "none"} · old wording: ${never.filter((m) => has(m)).join(", ") || "none"}`);
+        const must = ["Forecast issued", "Times are the venue's local time", "What to plan for", "Schedule and weather by part", "official NWS warnings", "Next weather check", "Local time", "National Weather Service", ...(prof === "personal" ? ["Open-Meteo"] : ["National Weather Service forecast grid"])],
+          never = ["Event schedule", "NWS forecast", ...(prof === "commercial" ? ["Open-Meteo"] : [])], has = (m) => shown.text.toLowerCase().includes(m.toLowerCase()); // print CSS uppercases some labels
+        /* "NWS forecast" stays banned as a heading or block; the commercial lightning line "Follow NWS forecasts and your lightning
+           policy." (lightning not available, 8189447422) is the one sentence allowed to say it, and "NWS forecast grid" names the source */
+        const rest = shown.text.replace(/Follow NWS forecasts and your lightning policy\./g, "").replace(/National Weather Service forecast grid/g, ""), hasNever = (m) => rest.toLowerCase().includes(m.toLowerCase());
+        report(pages === 2 && shown.pv === "block" && !shown.briefShown && !shown.iframes && must.every((m) => has(m)) && !never.some((m) => hasNever(m)) && shown.fontPt >= 9,
+          `printout (${prof}): a two-page US Letter PDF for the single-day event, with issue time, time zone, what to plan for, the schedule by part, a pointer to official NWS warnings, next weather check, hourly table and the profile's own sources (${prof === "commercial" ? "the NWS forecast grid, no Open-Meteo" : "Open-Meteo, NWS"}); no controls or map; table text 9 pt or larger`,
+          `${pages} pages · print view ${shown.pv}, screen view ${shown.brief} · controls/iframes ${shown.iframes} · table ${shown.fontPt.toFixed(1)} pt · missing: ${must.filter((m) => !has(m)).join(", ") || "none"} · old wording: ${never.filter((m) => hasNever(m)).join(", ") || "none"}`);
       }
       await ctx.close(); }
     /* a three-day event prints a summary and says which hours the hourly table covers */
