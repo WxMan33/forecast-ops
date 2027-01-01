@@ -148,6 +148,15 @@ async function measure(p, W) {
         check(!lp.length, `${label}: no link carries aria-pressed${lp.length ? ` (${lp.join(', ')})` : ''}`);
         if (page === 'maps.html') { const cur = await p.evaluate(() => [...document.querySelectorAll('#regionSeg a[aria-current="page"]')].map((a) => a.textContent.trim()));
           check(cur.length === 1 && cur[0] === 'Tri-State', `${label}: the Tri-State region link is marked current (${JSON.stringify(cur)})`); } }
+      /* Meteorologist beta menu (Q-18): the five tool cards, Weather Threats first, and no empty slot in the grid. The Threats card
+         was added on beta only (Nov 24) and dropped by the Dec 30 beta sync from main, leaving a blank fifth column; only the
+         post-push beta check saw it. Every row of cards reaches the grid's right edge at every width */
+      if (page === 'meteorologist-beta.html') { const m = await p.evaluate(() => { const g = document.getElementById('tools'), gr = g.getBoundingClientRect();
+          const cards = [...g.querySelectorAll('.hubcard')].map((c) => ({ t: c.querySelector('h2').textContent.trim(), r: c.getBoundingClientRect() }));
+          const rows = {}; cards.forEach((c) => { const k = Math.round(c.r.top); rows[k] = Math.max(rows[k] || 0, c.r.right); });
+          return { names: cards.map((c) => c.t), short: Object.values(rows).map((r) => Math.round(gr.right - r)).filter((d) => d > 2) }; });
+        check(m.names.join('|') === 'Weather Threats|Severe|Winter|Almanac|Model Maps' && !m.short.length,
+          `${label}: tool cards Weather Threats, Severe, Winter, Almanac, Model Maps, with no empty grid slot (${m.names.join(', ')}${m.short.length ? `; a row ends ${m.short.join(', ')} px short of the grid` : ''})`); }
       /* axe heading-order: rendered heading levels never skip on the way down (h1 then h3 with no h2 between); hidden headings and
          closed panels don't count, visually hidden (sr-only) ones do */
       { const lv = await p.evaluate(() => [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter((h) => h.checkVisibility()).map((h) => +h.tagName[1]));
