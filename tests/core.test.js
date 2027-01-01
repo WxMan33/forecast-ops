@@ -708,5 +708,35 @@ eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["met
   }
   n++;
 }
+/* ---------- live check's full days at a fixed clock (tests/fixtures/full-days.js; 2027-01-03, ws0, ws2) ----------
+   A 72 h axis at CVG starting 04Z, 05Z and 06Z on Jan 1 (11 PM, midnight and 1 AM Eastern), with GEFS-like 3 h and ENS-like
+   6 h member windows on UTC edges. Every day the rule keeps has a member chance or the open mark; every day it drops is one
+   whose totals are unavailable (accGap, shown as "n/a" with the reason), never a real day with a bare null. At 05Z the last
+   day runs 00:00-23:00 and still lacks the next midnight: a rule that counts the day's own labels would keep it and fail */
+{ const { fullDays } = require("./fixtures/full-days.js"), H = 3600e3, tz = "America/New_York";
+  const build = (z) => { const t0 = Date.parse(`2027-01-01T${z}:00:00Z`), ms = Array.from({ length: 72 }, (_, i) => t0 + i * H), times = ms.map((m) => C.time.toLocal(m, tz));
+    const wins = (step, wet) => { const o = []; for (let s = Date.parse("2026-12-31T18:00Z"); s < t0 + 96 * H; s += step * H) o.push({ s, e: s + step * H, v: wet(s) }); return o; };
+    const mem = (step, wet) => ({ h: { precipitation: ms.map(() => null), temperature_2m: ms.map(() => 40) }, iv: { precipitation: wins(step, wet) } });
+    /* six GEFS members wet across Jan 2's local midnight (03-06Z: the day's share unknown, so open) and inside Jan 3 (15-18Z) */
+    const wet = (k) => (s) => (k < 6 && (s === Date.parse("2027-01-02T03:00Z") || s === Date.parse("2027-01-03T15:00Z")) ? 2 : 0);
+    return { times, ms, tz, models: { gefs: { kind: "ens", n: 30, members: Array.from({ length: 30 }, (_, k) => mem(3, wet(k))) }, ecmwf_ens: { kind: "ens", n: 50, members: Array.from({ length: 50 }, () => mem(6, () => 0)) } } }; };
+  for (const z of ["04", "05", "06"]) {
+    const d = build(z), rows = C.blend.dailyRows(d, { gefs: 1, ecmwf_ens: 1 }), kept = fullDays(rows), dropped = rows.filter((r) => !kept.includes(r));
+    assert.ok(kept.length >= 2, `full days ${z}Z: at least two whole days kept on a 72 h axis`); n++;
+    assert.ok(rows.every((r, i) => !r.accGap || i === 0 || i === rows.length - 1), `full days ${z}Z: only the first or last day lacks its accumulation hours`); n++;
+    assert.ok(kept.every((r) => (r.chance && r.chance.members >= 20 && r.chance.v >= 0 && r.chance.v <= 100) || r.chanceOpen === true), `full days ${z}Z: every kept day has a member chance or the open mark (${kept.map((r) => r.k + " " + (r.chance ? r.chance.v : r.chanceOpen)).join(", ")})`); n++;
+    assert.ok(dropped.every((r) => r.accGap && r.chance == null && !r.chanceOpen), `full days ${z}Z: every dropped day is an accGap row with no chance`); n++;
+  }
+  /* the clock trap itself: at 05Z the last day has all 24 of its own labels, 00:00 to 23:00, and is still not a full day */
+  const d5 = build("05"), r5 = C.blend.dailyRows(d5, { gefs: 1, ecmwf_ens: 1 }), last = r5[r5.length - 1], g = C.time.dayGroups(d5.times).find((x) => x.k === last.k);
+  eq([last.k, g.idx.length, C.time.hourOf(d5.times[g.idx[0]]), C.time.hourOf(d5.times[g.idx[g.idx.length - 1]]), !!last.accGap, last.chance], ["2027-01-03", 24, 0, 23, true, null], "full days 05Z: Jan 3 runs 00:00-23:00 but lacks the next midnight, so accGap and no chance");
+  assert.ok(!fullDays(r5).includes(last), "full days 05Z: the rule drops Jan 3"); n++;
+  /* a product regression that marks a middle day accGap would be skipped by the selection alone: the edge rule catches it */
+  { const bad = r5.map((r, i) => (i === 1 ? { ...r, accGap: { ends: "x" }, chance: null, chanceOpen: false } : r));
+    assert.ok(!bad.every((r, i) => !r.accGap || i === 0 || i === bad.length - 1), "full days: a middle-day accGap fails the edge rule"); n++;
+    assert.ok(fullDays(bad).length < 2, "full days: and leaves fewer than two whole days"); n++; }
+  /* and the open path is exercised: Jan 1 and Jan 2 share the wet window across Jan 2's midnight */
+  eq(r5.filter((r) => r.chanceOpen).map((r) => r.k), ["2027-01-01", "2027-01-02"], "full days 05Z: a wet window across midnight leaves both days open, with the reason");
+}
 console.log(`ok - ${n} checks passed`);
 
