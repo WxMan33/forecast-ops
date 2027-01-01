@@ -337,5 +337,15 @@ check("flags: evaluate_windows counts flagged flashes and deciding windows per e
       ev3["per_event"]["D"]["flagged_flashes"] == 1 and ev3["per_event"]["D"]["flags_decide"] == 1
       and ev3["per_event"]["D"]["lightning_outcomes"] == {"hit": 3})
 
+# ---- ws9: uncovered window END in "fully observed", dry windows only ----
+dry = [(s, 0.0) for s in range(0, 3601, 120)]  # last frame at 3600
+check("end edge: dry, last frame 120 s before t1 -> no_hit", E.rain_outcome(dry, (0, 3720))["outcome"] == "no_hit")
+check("end edge: dry, last frame 180 s before t1 -> unknown", E.rain_outcome(dry, (0, 3780))["outcome"] == "unknown")
+check("end edge: dry, last frame 241 s before t1 -> missing:mrms_gap", E.rain_outcome(dry, (0, 3841))["outcome"] == "missing:mrms_gap")
+dry6 = [(s, 0.0) for s in range(0, 3601, 360)]
+check("end edge: cadence 360, dry, t1 = last + 360 -> no_hit", E.rain_outcome(dry6, (0, 3960), 360)["outcome"] == "no_hit")
+check("end edge: cadence 360, dry, t1 = last + 420 -> unknown", E.rain_outcome(dry6, (0, 4020), 360)["outcome"] == "unknown")
+check("end edge: cadence 360, dry, t1 = last + 720 -> unknown", E.rain_outcome(dry6, (0, 4320), 360)["outcome"] == "unknown")
+
 print("%d failed" % len(FAILS))
 sys.exit(1 if FAILS else 0)
