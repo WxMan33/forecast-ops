@@ -386,6 +386,14 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { nwsDown: true }), v = await read(p);
       check(/\(Sat 10 PM – Tue 10 PM EST\)/.test(v.lead) && !/UTC/.test(v.lead), `NWS down at the CVG site: the lead's times are in the site's own zone, EST, never UTC (${v.lead.slice(0, 160)})`);
       check(!st.errors.length && !Object.keys(st.restricted).length, 'NWS down at the CVG site: no page errors, no Open-Meteo'); await ctx.close(); }
+    /* ws9: the run-total legend's times carry the same label, never the browser's zone (O.tzShort(null)). SYNTHETIC: the CVG
+       site renamed (zz1), so the files still draw lines there but no site zone is known; the NWS is down */
+    { const anon = (f) => { const g = JSON.parse(JSON.stringify(f)); g.points.forEach((x) => { if (x.id === 'cvg') x.id = 'zz1'; }); return g; };
+      const { ctx, p, st } = await open(browser, base, AIRPORT, { nwsDown: true, files: { nbm: anon(SNOWY), hrrr: anon(HRRRSNOW) } });
+      const leg = await p.evaluate(() => (document.getElementById('amtLegend') || {}).textContent || '');
+      check(/\d{1,2} [AP]M UTC: the location's time zone is unknown/.test(leg) && !/\b(EST|EDT|CST|CDT|MST|MDT|PST|PDT|GMT[+-]\d)/.test(leg),
+        `NWS down, no zone known: the run-total legend's times say "UTC: the location's time zone is unknown" and name no other zone (${leg.slice(0, 200)})`);
+      check(!st.errors.length, 'NWS down, no zone known: no page errors'); await ctx.close(); }
     { const { ctx, p, st } = await open(browser, base, DOWNTOWN, { nwsDown: true }), v = await read(p);
       check(/UTC: the location's time zone is unknown/.test(v.lead) && !/EST|EDT|CST|MST|PST/.test(v.lead), `NWS down, no site near: the times stay in UTC and say the zone is unknown, never a guessed zone (${v.lead.slice(0, 200)})`);
       check(!st.errors.length && !Object.keys(st.restricted).length, 'NWS down, no site near: no page errors, no Open-Meteo'); await ctx.close(); }
@@ -590,6 +598,13 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
         check(/data-lead="signal"/.test(sig) && /No source gives snow or ice amounts for this window, but snow shows in HRRR guidance in this window/.test(sig) && !/No measurable snow or ice is forecast/.test(sig),
           `type only, no amount source: "No source gives snow or ice amounts for this window, but snow shows in HRRR guidance" (${(sig.match(/data-lead="signal"><b>[^<]*/) || [''])[0]})`);
         check(/data-lead="dry-partial"/.test(dry) && !/No source covers this window/.test(dry), `HRRR-only dry (NWS down, no NBM): a partial dry headline from the HRRR's reach, never "No source covers" (${(dry.match(/data-lead="[a-z-]+"/) || [''])[0]})`);
+        /* ws9 (rebase onto train A): an HRRR snow window that began before the page's window opens reads as the NBM's and the
+           NWS's do: named in full and marked "already under way" (P10). SYNTHETIC: a 3 h HRRR value from 2 h before the window's
+           start (an hourly one can't start before an hour-aligned window) */
+        { const early = { ...hrrrOnly(true, []), iv: { hrrr: [{ s: s0 - 2 * H, e: s0 + H, v: 5 }] }, amounts: [{ s: s0, e: s0 + 6 * H, nbm: null, nwsSnow: null, nwsIce: null, hrrr: { covers: true, upper: 0.2 } }] };
+          const h = WC.leadHtml(early, 'America/New_York'), want = `${WC.span({ s: s0 - 2 * H, e: s0 + H }, 'America/New_York')}`;
+          check(/data-lead="wet-hrrr"/.test(h) && /\(HRRR guidance; already under way\)/.test(h) && h.includes(`snow possible ${want}`),
+            `under way, HRRR: an HRRR window that began before the window opens is named in full and marked "(HRRR guidance; already under way)" (${(h.match(/: snow[^;<]*;[^<]*?\)/) || [''])[0]})`); }
         const B = (h) => s0 + h * H, blk = (k) => ({ s: B(3 * k), e: B(3 * k + 3), nws: null, hrrr: null, nbm: [] });
         const tb = WC.ptypeHtml({ nwsOk: true, nwsGridOk: true, nwsTypeEnd: B(4), used: { nbm: {} }, reach: null, total: { s: B(0), e: B(12) }, ptype: [blk(0), blk(1), blk(2), blk(3)] }, 'America/New_York');
         const straddle = (tb.match(/<tr[^>]*>(?:(?!<\/tr>)[^])*the NWS forecast ends inside this block(?:(?!<\/tr>)[^])*<\/tr>/) || [''])[0];
