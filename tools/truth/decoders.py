@@ -30,6 +30,11 @@ class IntegrityError(Exception):
 
 
 MISSING = -9999.0
+# In-band PrecipRate codes, from NSSL's "Operational MRMS GRIB2 Tables" (nssl.noaa.gov/projects/mrms/operational/tables.php,
+# row 209 | 6 | 1 | PrecipRate | 2-min | mm/hr | missing -1 | no coverage -3; the page answers 410 from here on 1 Jan 2027, so
+# this is the row as indexed by search; pysteps' MRMS reader also masks -3). 0 is a valid "no rain" value (dry). Both codes,
+# and any other negative value (an unlisted code), are mapped to MISSING here: never a rate, never dry (ws8, #84).
+PRECIPRATE_CODES = {-1.0: "missing", -3.0: "no coverage"}
 PRECIPRATE_ID = (209, 6, 1)   # MRMS GRIB2 table: discipline 209 (MRMS), category 6 (precipitation), number 1 PrecipRate mm/h
 KM_PER_DEG = 6371.0088 * math.pi / 180
 UNITS_RE = re.compile(r"^seconds since (\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)\s*(?:Z|UTC)?$")
@@ -38,6 +43,7 @@ UNITS_RE = re.compile(r"^seconds since (\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}
 def _box(venue, half_km):
     """(lat_min, lat_max, lon_min, lon_max) in degrees, lon in -180..180, covering every point within half_km of venue."""
     la, lo = venue
+    lo = lo - 360 if lo > 180 else lo  # a 0-360 venue longitude (ws12); grid longitudes are folded the same way
     dlat = half_km / KM_PER_DEG
     c = math.cos(math.radians(min(89.0, abs(la) + dlat)))
     dlon = half_km / (KM_PER_DEG * c)
@@ -93,6 +99,7 @@ def mrms_decoder(venue, radius_km=RAIN_RADIUS_KM):
         rows = np.nonzero((lats >= a) & (lats <= b))[0]
         cols = np.nonzero((lons >= c) & (lons <= d))[0]
         sub = grid[np.ix_(rows, cols)]
+        sub = np.where(sub < 0, MISSING, sub)  # -1 missing, -3 no coverage, any other negative: missing (PRECIPRATE_CODES)
         la_out = np.repeat(lats[rows], cols.size)
         lo_out = np.tile(lons[cols], rows.size)
         return {"lat": la_out.tolist(), "lon": lo_out.tolist(), "value": sub.ravel().tolist(), "valid_time": valid}
