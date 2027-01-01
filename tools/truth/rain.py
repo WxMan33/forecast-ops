@@ -9,9 +9,11 @@ The GRIB2 and NetCDF decoding is injected (decode_mrms, decode_glm), so this mod
 (eccodes / h5py, rows `cfgrib-eccodes` and `python-scientific`) are a separate adapter. The decoded-array contract is checked
 here, fail closed:
   decode_mrms(bytes) -> {"lat": [...], "lon": [...], "value": [...], optional "version": str}   (flat, equal lengths; mm/h)
-  decode_glm(bytes)  -> {"flash_time": [...epoch s], "flash_lat": [...], "flash_lon": [...]}   (equal lengths)
+  decode_glm(bytes)  -> {"flash_time": [...epoch s], "flash_lat": [...], "flash_lon": [...],
+                         optional "flash_quality_flag": [...ints, 0 = good]}                    (equal lengths)
 A negative PrecipRate is never a rate: it is read as missing, whatever sentinel MRMS uses, so no sentinel can pass as "dry".
 GLM flashes are kept whatever their quality flag (a dropped flash could make a false all-clear); the centroid is used as given.
+Flagged flashes (flag != 0) are also listed separately, for M-16a's reporting-only count and sensitivity (ws8, #84).
 """
 import calendar
 import math
@@ -115,10 +117,12 @@ def mrms_frames(files, venue, window, decode_mrms, radius_km=RAIN_RADIUS_KM):
 
 def glm_flashes(files, window, decode_glm):
     """files: {path: bytes}. Returns (flashes, file_starts, meta): every flash [(t, lat, lon)] from GLM files whose scan starts
-    in [t0 - 20 s, t1]; file_starts for M-16a's missing-file refusal; meta = {"files", "satellites"}.
+    in [t0 - 20 s, t1]; file_starts for M-16a's missing-file refusal; meta = {"files", "satellites", "flagged"}.
+    meta["flagged"]: the flashes whose quality flag is non-zero (they stay in flashes too), or None if any file's decoder gave
+    no flags, so "no flag data" is never read as "nothing flagged".
     Refuses a duplicate scan start, a bad decoder output, or GLM files from more than one satellite in one case."""
     t0, t1 = window
-    starts, flashes, sats, used = set(), [], set(), []
+    starts, flashes, sats, used, flagged = set(), [], set(), [], []
     for path in sorted(files):
         s = glm_start(path)
         if s is None or not (t0 - 20 <= s <= t1):
@@ -126,26 +130,36 @@ def glm_flashes(files, window, decode_glm):
         if s in starts:
             raise IntegrityError("two GLM files in the 20 s slot at %d" % s)
         d = decode_glm(files[path])
-        _check_lengths(d, ("flash_time", "flash_lat", "flash_lon"), "GLM")
+        keys = ("flash_time", "flash_lat", "flash_lon") + (("flash_quality_flag",) if "flash_quality_flag" in d else ())
+        _check_lengths(d, keys, "GLM")
         _check_coords(d["flash_lat"], d["flash_lon"], "GLM")
         if any(not _finite(x) for x in d["flash_time"]):
             raise IntegrityError("GLM flash time not finite in %s" % path)
         starts.add(s)
         sats.add(GLM_RE.search(path).group(1))
-        flashes += [(float(t), float(la), float(lo)) for t, la, lo in zip(d["flash_time"], d["flash_lat"], d["flash_lon"])]
+        these = [(float(t), float(la), float(lo)) for t, la, lo in zip(d["flash_time"], d["flash_lat"], d["flash_lon"])]
+        flashes += these
+        if "flash_quality_flag" not in d:
+            flagged = None
+        elif flagged is not None:
+            q = d["flash_quality_flag"]
+            if any(not isinstance(x, int) or isinstance(x, bool) for x in q):
+                raise IntegrityError("GLM quality flag not an integer in %s" % path)
+            flagged += [f for f, x in zip(these, q) if x != 0]
         used.append(path)
     if len(sats) > 1:
         raise IntegrityError("GLM files from several satellites in one case: %s" % sorted(sats))
-    return sorted(flashes), sorted(starts), {"files": used, "satellites": sorted(sats)}
+    return sorted(flashes), sorted(starts), {"files": used, "satellites": sorted(sats),
+                                             "flagged": sorted(flagged) if flagged is not None else None}
 
 
 def venue_case(loader, case, venue, window, decode_mrms, decode_glm):
     """One venue case for M-16a, in the Loader's order (development list, holdouts refused, preflight, SHA-256), then decoded.
-    Returns {"frames", "flashes", "file_starts", "meta"}."""
+    Returns {"frames", "flashes", "file_starts", "flagged", "meta"} (flagged as in glm_flashes: a list, or None if no flag data)."""
     files = loader.open_case(case)
     frames, mmeta = mrms_frames(files, venue, window, decode_mrms)
     flashes, starts, gmeta = glm_flashes(files, window, decode_glm)
-    return {"frames": frames, "flashes": flashes, "file_starts": starts,
+    return {"frames": frames, "flashes": flashes, "file_starts": starts, "flagged": gmeta["flagged"],
             "meta": {"case": case, "mrms": mmeta, "glm": gmeta,
                      "attribution": ["Radar data: NOAA/NSSL MRMS. Data Source: Environment and Climate Change Canada.",
                                      "NOAA GOES GLM (satellite total lightning, not ground strokes)"]}}
