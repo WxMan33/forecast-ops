@@ -30,10 +30,12 @@ class IntegrityError(Exception):
 
 
 MISSING = -9999.0
-# In-band PrecipRate codes, from NSSL's "Operational MRMS GRIB2 Tables" (nssl.noaa.gov/projects/mrms/operational/tables.php,
-# row 209 | 6 | 1 | PrecipRate | 2-min | mm/hr | missing -1 | no coverage -3; the page answers 410 from here on 1 Jan 2027, so
-# this is the row as indexed by search; pysteps' MRMS reader also masks -3). 0 is a valid "no rain" value (dry). Both codes,
-# and any other negative value (an unlisted code), are mapped to MISSING here: never a rate, never dry (ws8, #84).
+# In-band PrecipRate codes. Primary source: NSSL's MRMS GRIB2 user tables, github.com/NOAA-National-Severe-Storms-Laboratory/
+# mrms-support, GRIB2_TABLES/UserTable_MRMS_v12.{0,1,2}.csv line 55 (commit 3edf7c25, 2024-07-12; v12.2 file SHA-256
+# ce73a093...2738), columns Missing / Range Folded / No Coverage: "209,6,1,PrecipRate,2-min,mm/hr,-1,n/a,-3". It matches the
+# "Operational MRMS GRIB2 Tables" page (nssl.noaa.gov/projects/mrms/operational/tables.php, 410 from here on 1 Jan 2027) and
+# pysteps' reader (masks -3). 0 is a valid "no rain" value (dry). Correctness doesn't depend on the exact codes: every negative
+# value, listed or not, is mapped to MISSING, never a rate and never dry (ws8, #84).
 PRECIPRATE_CODES = {-1.0: "missing", -3.0: "no coverage"}
 PRECIPRATE_ID = (209, 6, 1)   # MRMS GRIB2 table: discipline 209 (MRMS), category 6 (precipitation), number 1 PrecipRate mm/h
 KM_PER_DEG = 6371.0088 * math.pi / 180
