@@ -625,6 +625,21 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
             `under way, NWS ice hourly: ice in the hour before the window opens is marked, "ice from ${t0} EST (NWS; already under way)" (${(onI.match(/: ice from [^<]*?\)/) || onI.match(/data-lead="[^"]*"><b>[^<]*/) || [''])[0]})`);
           check(offI.includes(`ice from ${t0} EST (NWS)`) && !/already under way/.test(offI),
             `under way, NWS ice hourly: ice starting as the window opens (the hour before dry) is not marked (${(offI.match(/: ice from [^<]*?\)/) || [''])[0]})`); }
+        /* ws9's review of P12.5: each snow source's started() call, the previous hour's "above 0" and its "1 h or less" each have a
+           case of their own. SYNTHETIC */
+        { const hr = (from, n = 6) => Array.from({ length: n }, (_, k) => ({ s: s0 + (from + k) * H, e: s0 + (from + k + 1) * H, v: 3 }));
+          const t0 = WC.when(s0, 'America/New_York', true), cut = (h) => (h.match(/: snow from [^<]*?\)/) || h.match(/data-lead="[^"]*"><b>[^<]*/) || [''])[0];
+          const nwsS = { ...hrrrOnly(false, []), used: {}, nwsOk: true, nwsReason: null, nwsReach: s0 + 72 * H, reach: null, iv: { nwsSnow: hr(-2) },
+            amounts: [{ s: s0, e: s0 + 6 * H, nbm: null, nwsSnow: { covers: true, upper: 0.5 }, nwsIce: { covers: true, upper: 0 }, hrrr: null }] };
+          const nbmS = { ...hrrrOnly(false, []), used: { nbm: {} }, notHere: [], nbmReach: s0 + 72 * H, reach: s0 + 72 * H, iv: { nbm: hr(-2) },
+            amounts: [{ s: s0, e: s0 + 6 * H, nbm: { covers: true, upper: 0.5 }, nwsSnow: null, nwsIce: null, hrrr: null }] };
+          const hrr = (iv) => ({ ...hrrrOnly(true, []), iv: { hrrr: iv }, amounts: [{ s: s0, e: s0 + 6 * H, nbm: null, nwsSnow: null, nwsIce: null, hrrr: { covers: true, upper: 0.5 } }] });
+          const a1 = WC.leadHtml(nwsS, 'America/New_York'), a2 = WC.leadHtml(nbmS, 'America/New_York');
+          const b0 = WC.leadHtml(hrr([{ s: s0 - H, e: s0, v: 0 }, ...hr(0)]), 'America/New_York'), c3 = WC.leadHtml(hrr([{ s: s0 - 3 * H, e: s0, v: 3 }, ...hr(0)]), 'America/New_York');
+          check(a1.includes(`snow from ${t0} EST (NWS; already under way)`), `under way, NWS snow hourly: snow in the hour before the window opens is marked (${cut(a1)})`);
+          check(a2.includes(`snow from ${t0} EST`) && /snow from [^<]*?\(NBM[^)<]*; already under way\)/.test(a2), `under way, NBM hourly: snow in the hour before the window opens is marked (${cut(a2)})`);
+          check(b0.includes(`snow from ${t0} EST (HRRR guidance)`) && !/already under way/.test(b0), `under way, HRRR hourly: a previous hour with 0 snow is not marked (${cut(b0)})`);
+          check(c3.includes(`snow from ${t0} EST (HRRR guidance)`) && !/already under way/.test(c3), `under way, HRRR hourly: a 3 h value ending at the window's start is not an hourly start, so not marked (${cut(c3)})`); }
         const B = (h) => s0 + h * H, blk = (k) => ({ s: B(3 * k), e: B(3 * k + 3), nws: null, hrrr: null, nbm: [] });
         const tb = WC.ptypeHtml({ nwsOk: true, nwsGridOk: true, nwsTypeEnd: B(4), used: { nbm: {} }, reach: null, total: { s: B(0), e: B(12) }, ptype: [blk(0), blk(1), blk(2), blk(3)] }, 'America/New_York');
         const straddle = (tb.match(/<tr[^>]*>(?:(?!<\/tr>)[^])*the NWS forecast ends inside this block(?:(?!<\/tr>)[^])*<\/tr>/) || [''])[0];
