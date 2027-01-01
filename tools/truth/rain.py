@@ -8,7 +8,8 @@ and `goes-glm-lcfa` (R and P CLEAR; label it satellite total lightning, not grou
 The GRIB2 and NetCDF decoding is injected (decode_mrms, decode_glm), so this module is standard library only and the decoders
 (eccodes / h5py, rows `cfgrib-eccodes` and `python-scientific`) are a separate adapter. The decoded-array contract is checked
 here, fail closed:
-  decode_mrms(bytes) -> {"lat": [...], "lon": [...], "value": [...], optional "version": str}   (flat, equal lengths; mm/h)
+  decode_mrms(bytes) -> {"lat": [...], "lon": [...], "value": [...], optional "version": str, optional "valid_time": epoch s}
+                        (flat, equal lengths; mm/h; valid_time, to the minute, must match the file name)
   decode_glm(bytes)  -> {"flash_time": [...epoch s], "flash_lat": [...], "flash_lon": [...],
                          optional "flash_quality_flag": [...ints, 0 = good]}                    (equal lengths)
 A negative PrecipRate is never a rate: it is read as missing, whatever sentinel MRMS uses, so no sentinel can pass as "dry".
@@ -21,6 +22,7 @@ import re
 
 RAIN_RADIUS_KM = 2.0     # M-16a: max PrecipRate over pixels within 2 km of the venue
 MRMS_V12_FROM = calendar.timegm((2020, 10, 14, 0, 0, 0))  # register condition: MRMS v12 from 2020-10-14
+V12_BY_DATE = "v12 (by date)"  # the recorded version when the file doesn't carry one: inferred from the date, not read (ws12)
 MRMS_RE = re.compile(r"(?:^|/)MRMS_PrecipRate_00\.00_(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})\.grib2(?:\.gz)?$")
 GLM_RE = re.compile(r"(?:^|/)OR_GLM-L2-LCFA_G(\d{2})_s(\d{4})(\d{3})(\d{2})(\d{2})(\d{2})(\d)_e\d{14}_c\d{14}\.nc$")
 
@@ -108,7 +110,9 @@ def mrms_frames(files, venue, window, decode_mrms, radius_km=RAIN_RADIUS_KM):
         _check_lengths(d, ("lat", "lon", "value"), "MRMS")
         _check_coords(d["lat"], d["lon"], "MRMS")
         frames[t] = frame_rate(d["lat"], d["lon"], d["value"], venue, radius_km)
-        versions.add(d.get("version") or "v12")
+        if "valid_time" in d and d["valid_time"] != t - t % 60:
+            raise IntegrityError("PrecipRate valid time in the file (%r) doesn't match its name: %s" % (d["valid_time"], path))
+        versions.add(d.get("version") or V12_BY_DATE)
         used.append(path)
     if len(versions) > 1:
         raise IntegrityError("MRMS version changes inside one case window: %s" % sorted(versions))

@@ -109,7 +109,14 @@ files[mrms_name(T - 120)] = mfile(9.0)
 files["other/readme.txt"] = b"x"
 fr, meta = R.mrms_frames(files, CVG, W, dec)
 check("mrms_frames: frames valid inside the window only, sorted, with rates", fr == [(T + s, 1.0 if s >= 240 else 0.0) for s in range(0, 601, 120)])
-check("mrms_frames: version v12 recorded (register condition) and files listed", meta["mrms_version"] == "v12" and len(meta["files"]) == 6)
+check("mrms_frames: version 'v12 (by date)' recorded when the file has none (register condition), files listed",
+      meta["mrms_version"] == "v12 (by date)" and len(meta["files"]) == 6)
+check("mrms_frames: a decoder valid_time matching the name (to the minute) is accepted",
+      R.mrms_frames({mrms_name(T + 120): enc({"lat": [CVG[0]], "lon": [CVG[1]], "value": [0.0], "valid_time": T + 120})}, CVG, W, dec)[0] == [(T + 120, 0.0)])
+check("mrms_frames: a name with seconds (12:02:30) matches a GRIB valid time to the minute (12:02)",
+      R.mrms_frames({mrms_name(T + 150): enc({"lat": [CVG[0]], "lon": [CVG[1]], "value": [0.0], "valid_time": T + 120})}, CVG, W, dec)[0] == [(T + 150, 0.0)])
+check("mrms_frames: a decoder valid_time that doesn't match the name is refused",
+      raises(lambda: R.mrms_frames({mrms_name(T + 120): enc({"lat": [CVG[0]], "lon": [CVG[1]], "value": [0.0], "valid_time": T + 60})}, CVG, W, dec), R.IntegrityError))
 check("mrms_frames: decoder version is recorded when given", R.mrms_frames({mrms_name(T): mfile(0.0, "v12.2")}, CVG, W, dec)[1]["mrms_version"] == "v12.2")
 check("mrms_frames: two versions in one case are refused",
       raises(lambda: R.mrms_frames({mrms_name(T): mfile(0.0, "v12.1"), mrms_name(T + 120): mfile(0.0, "v12.2")}, CVG, W, dec), R.IntegrityError))
