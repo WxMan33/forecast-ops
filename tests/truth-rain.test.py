@@ -6,6 +6,7 @@ import importlib.util
 import json
 import math
 import os
+import random
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -186,22 +187,44 @@ check("glm flags: a non-integer flag is refused",
       and raises(lambda: R.glm_flashes({glm_name(T): qfile([A], [True])}, (T, T + 60), dec), R.IntegrityError))
 
 
-# ---- native cadence (ws8): median spacing of the case's PrecipRate file series ----
+# ---- native cadence (ws8): smallest spacing that occurs at least twice in the case's PrecipRate file series ----
 check("native_cadence: a 2-minute series -> 120", R.native_cadence(range(T, T + 3600, 120)) == 120)
 check("native_cadence: a 4-minute series -> 240 (run as 240, not as 120 with every other frame missing)",
       R.native_cadence(range(T, T + 3600, 240)) == 240)
 check("native_cadence: a 2-minute series with a few gaps -> still 120",
       R.native_cadence([t for t in range(T, T + 3600, 120) if t not in (T + 600, T + 1200, T + 1800)]) == 120)
 check("native_cadence: order and duplicates don't matter",
-      R.native_cadence([T + 240, T, T + 120, T + 120]) == 120 and R.native_cadence([T, T, T, T + 120]) == 120)
-check("native_cadence: a 4-minute series with one stray file 2 min after another -> still 240 (median, not the smallest)",
-      R.native_cadence(sorted(list(range(T, T + 3600, 240)) + [T + 1320])) == 240)
-check("native_cadence: median_low is an actual spacing (even count of spacings)", R.native_cadence([T, T + 120, T + 360]) == 120)
-check("native_cadence: fewer than two times -> None", R.native_cadence([T]) is None and R.native_cadence([]) is None)
+      R.native_cadence([T + 240, T, T + 120, T + 120]) == 120 and R.native_cadence([T, T, T, T + 120, T + 240]) == 120)
+rng = random.Random(13)
+lossy = [t for t in range(T, T + 12 * 3600, 120) if rng.random() >= 0.6]
+check("native_cadence: a 2-minute series with 60% of frames dropped at random -> 120 (ws8), not 240",
+      R.native_cadence(lossy) == 120 and len(lossy) < 0.5 * 360)
+rng = random.Random(55)
+lossy55 = [t for t in range(T, T + 3 * 3600, 120) if rng.random() >= 0.55]
+check("native_cadence: ws12's probe, a 2-minute series with 55% dropped -> 120", R.native_cadence(lossy55) == 120)
+shifted = [T + 1080 if t == T + 1200 else t for t in range(T, T + 3600, 240)]
+check("native_cadence: a 4-minute series with a single stray 120 s pair -> 240 (ws8)",
+      sorted(b - a for a, b in zip(shifted, shifted[1:])).count(120) == 1 and R.native_cadence(shifted) == 240)
+check("native_cadence: a stray file inserted mid-gap makes two 120 s spacings -> 120 (errs low: only adds unknowns)",
+      R.native_cadence(sorted(list(range(T, T + 3600, 240)) + [T + 1320])) == 120)
+check("native_cadence: the smallest repeated spacing wins, not the commonest",
+      R.native_cadence([T, T + 120, T + 240, T + 480, T + 720, T + 960, T + 1200]) == 120)
+check("native_cadence: no spacing repeats -> None (two times, or all different)",
+      R.native_cadence([T, T + 120]) is None and R.native_cadence([T, T + 120, T + 360]) is None
+      and R.native_cadence([T]) is None and R.native_cadence([]) is None)
 four = {mrms_name(t): mfile(0.0) for t in range(T - 1200, T + 1200, 240)}
 fr4, m4 = R.mrms_frames(four, CVG, (T, T + 600), dec)
 check("mrms_frames: records the native cadence of all the case's files, not just the window's",
       m4["cadence_s"] == 240 and [t for t, _ in fr4] == [T, T + 240, T + 480])
+check("mrms_frames: frames present / expected (grid from the first frame to t1)", m4["frames_present"] == 3 and m4["frames_expected"] == 3)
+holey = {p_: b_ for p_, b_ in four.items() if p_ != mrms_name(T + 240)}
+mh = R.mrms_frames(holey, CVG, (T, T + 600), dec)[1]
+check("mrms_frames: a missing frame shows as present < expected", mh["cadence_s"] == 240 and mh["frames_present"] == 2 and mh["frames_expected"] == 3)
+fr4c, m4c = R.mrms_frames(four, CVG, (T + 60, T + 600), dec)
+check("mrms_frames: expected counts from the frame before t0", m4c["frames_present"] == 3 and m4c["frames_expected"] == 3)
+m4d = R.mrms_frames(four, CVG, (T + 230, T + 490), dec)[1]
+check("mrms_frames: ... so a window starting 230 s after a frame expects 3 (T, T+240, T+480), not 2",
+      m4d["frames_present"] == 3 and m4d["frames_expected"] == 3)
 fr4b, _ = R.mrms_frames(four, CVG, (T + 60, T + 600), dec)
 check("mrms_frames: includes the last file at or before t0 (so M-16a sees the window start observed)",
       [t for t, _ in fr4b] == [T, T + 240, T + 480])
@@ -213,9 +236,12 @@ check("mrms_frames: no file at or before t0 -> the series starts after t0 (M-16a
 check("mrms_frames: the earlier file is checked like the rest (a bad one refuses)",
       raises(lambda: R.mrms_frames({mrms_name(T - 120): enc({"lat": [1], "lon": [1]}), mrms_name(T + 120): mfile(0.0)}, CVG,
                                    (T, T + 300), dec), R.IntegrityError))
-check("mrms_frames: one file -> cadence None", R.mrms_frames({mrms_name(T): mfile(0.0)}, CVG, W, dec)[1]["cadence_s"] is None)
+check("mrms_frames: one file -> cadence None, expected None",
+      R.mrms_frames({mrms_name(T): mfile(0.0)}, CVG, W, dec)[1]["cadence_s"] is None
+      and R.mrms_frames({mrms_name(T): mfile(0.0)}, CVG, W, dec)[1]["frames_expected"] is None)
 check("mrms_frames: non-PrecipRate names don't count toward the cadence",
-      R.mrms_frames({mrms_name(T): mfile(0.0), mrms_name(T + 120): mfile(0.0), glm_name(T + 60): b"x"}, CVG, W, dec)[1]["cadence_s"] == 120)
+      R.mrms_frames({mrms_name(T): mfile(0.0), mrms_name(T + 120): mfile(0.0), mrms_name(T + 240): mfile(0.0), glm_name(T + 60): b"x"},
+                    CVG, W, dec)[1]["cadence_s"] == 120)
 
 
 # ---- through the Loader: holdouts refused first, then preflight, then SHA, then decoding ----
@@ -223,7 +249,7 @@ def sha(b):
     return hashlib.sha256(b).hexdigest()
 
 
-case_files = {mrms_name(T): mfile(0.0), mrms_name(T + 240): mfile(0.0), glm_name(T): gfile([])}
+case_files = {mrms_name(T): mfile(0.0), mrms_name(T + 240): mfile(0.0), mrms_name(T + 480): mfile(0.0), glm_name(T): gfile([])}
 man = {"dev-1": {p: sha(b) for p, b in case_files.items()}, "HOLD-1": {p: sha(b) for p, b in case_files.items()}}
 opened, decoded = [], []
 
@@ -258,7 +284,7 @@ ld3 = L.Loader({"dev-1": "fold0"}, {"HOLD-1"}, bad, lambda paths: {"decision": "
 one_files = {mrms_name(T): mfile(0.0), glm_name(T): gfile([])}
 ld4 = L.Loader({"dev-1": "fold0"}, set(), {"dev-1": {p: sha(b) for p, b in one_files.items()}}, lambda paths: {"decision": "ALLOW"},
                lambda p: one_files[p])
-check("venue_case: a case with one PrecipRate file is refused (no cadence)",
+check("venue_case: a case whose PrecipRate spacings never repeat (here one file) is refused (no cadence)",
       raises(lambda: R.venue_case(ld4, "dev-1", CVG, (T, T + 60), dec, dec), R.IntegrityError))
 check("venue_case: a hash mismatch decodes nothing", raises(lambda: R.venue_case(ld3, "dev-1", CVG, (T, T + 60), dec_count, dec_count), L.IntegrityError)
       and decoded == [])
