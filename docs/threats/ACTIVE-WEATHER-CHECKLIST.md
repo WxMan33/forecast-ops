@@ -81,6 +81,9 @@ When SPC issues a tornado or severe thunderstorm watch:
       **Still open (2026-12-22 21:07Z, WW 732):** Houston/Galveston and Lake Charles each sent counties and marine zones as separate
       messages (16 counties + 2 marine; 22 counties + 7 marine), so the combined "N counties and M marine zones" label again could not
       appear; four areas, the tested one "Area drawn from 2 marine zones". `docs/threats/live-checks/2026-12-22/LIVE-2026-12-22T2107Z-2-watch-desktop.png`.
+      **Still open (2027-01-01 12:07Z, WW 1):** one office (Los Angeles/Oxnard), but again two messages: 3 counties, and 4 marine zones
+      (listed as forecast zones in `affectedZones`). So the combined label could not appear; the county part is one outline with no
+      internal lines, "Area drawn from 3 counties". `docs/threats/live-checks/2027-01-01/LIVE-2027-01-01T1207Z-2-watch-desktop.png`.
 - [x] **Venue just outside the watch:** "Nothing active", or the venue relationship. If any zone fails, the label reads "Incomplete area" and
       a venue that a missing zone could cover shows "unknown". Screenshot.
       **Passed 2026-12-03 21:09Z (WW 707)**, desktop and phone: "Tornado Watch 707 · 4 miles west of the venue · the venue is outside the
@@ -199,6 +202,13 @@ When SPC issues a tornado or severe thunderstorm watch:
       SPC WOU and map; counties 38 = 38; venue inside reads "Tornado Watch in effect at the venue" and venue outside is not in effect,
       desktop and phone. WW 731 (`TO.A.0731`, Wichita, Tulsa, Norman, Fort Worth) was active too, not separately run. Run with
       `LIVE_WATCH=TO.A.0732`, 14/14. `docs/threats/live-checks/2026-12-22/LIVE-2026-12-22T2107Z-*`.
+      **Passed again 2027-01-01 12:07Z: WW 1** (`TO.A.0001`, TORNADO CA CW 011040Z – 012000Z = 12 PM PST; 2 `NEW` messages from
+      Los Angeles/Oxnard, both `geometry: null`: 3 counties, and 4 marine zones): end 20:00Z in NWS, SPC WOU and map; counties 3 = 3;
+      venue inside reads "Tornado Watch in effect at the venue" on desktop and phone. 11/12: the one failure, "venue outside: no test
+      point", is the test tool. Its outside search walks out from the centre of the watch's bounding box, which here is offshore
+      (-119.159, 33.957), outside the counties and inside the watch's own marine part, so every candidate 3–11 miles away was rejected.
+      Land points just outside exist (Kern County -118.9, 35.0; San Bernardino County -117.5, 34.6), so the app isn't at fault; the
+      venue-outside item above already passed on earlier watches. `docs/threats/live-checks/2027-01-01/LIVE-2027-01-01T1207Z-*`.
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD

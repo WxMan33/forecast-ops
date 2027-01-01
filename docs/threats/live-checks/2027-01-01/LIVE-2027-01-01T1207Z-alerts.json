@@ -1,0 +1,810 @@
+{
+ "@context": [
+  "https://geojson.org/geojson-ld/geojson-context.jsonld",
+  {
+   "@version": "1.1",
+   "wx": "https://api.weather.gov/ontology#",
+   "@vocab": "https://api.weather.gov/ontology#"
+  }
+ ],
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.82f448263119abebad786652740238070fdcc527.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -120.34,
+       34.09
+      ],
+      [
+       -120.27,
+       34
+      ],
+      [
+       -120.49,
+       34.03
+      ],
+      [
+       -120.45,
+       34.06
+      ],
+      [
+       -120.34,
+       34.09
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.82f448263119abebad786652740238070fdcc527.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.82f448263119abebad786652740238070fdcc527.001.1",
+    "areaDesc": "Santa Barbara, CA",
+    "geocode": {
+     "SAME": [
+      "006083"
+     ],
+     "UGC": [
+      "CAC083"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/CAC083"
+    ],
+    "references": [],
+    "sent": "2027-01-01T03:58:00-08:00",
+    "effective": "2027-01-01T03:58:00-08:00",
+    "onset": "2027-01-01T03:58:00-08:00",
+    "expires": "2027-01-01T05:00:00-08:00",
+    "ends": "2027-01-01T05:00:00-08:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Severe Thunderstorm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Los Angeles/Oxnard CA",
+    "headline": "Severe Thunderstorm Warning issued January 1 at 3:58AM PST until January 1 at 5:00AM PST by NWS Los Angeles/Oxnard CA",
+    "description": "SVRLOX\n\nThe National Weather Service in Los Angeles/Oxnard has issued a\n\n* Severe Thunderstorm Warning for...\nExtreme Southern Santa Barbara County in southwestern California...\n\n* Until 500 AM PST.\n\n* At 358 AM PST, a severe thunderstorm was located over San Miguel\nIsland, moving north at 30 mph.\n\nHAZARD...60 mph wind gusts and small hail. Small Chance of Weak\nTornado.\n\nSOURCE...Radar indicated.\n\nIMPACT...Expect damage to roofs, siding, trees, and camping\nequipment.\n\n* Locations impacted include...\nSan Miguel Island.",
+    "instruction": "Seek shelter inside a well-built structure and stay away from\nwindows. This storm is capable of producing damaging winds.\n\nA Tornado Watch remains in effect until 1200 PM PST Friday for a\nportion of southwest California.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVRLOX"
+     ],
+     "WMOidentifier": [
+      "WUUS56 KLOX 011158"
+     ],
+     "eventMotionDescription": [
+      "2027-01-01T11:57:00-00:00...storm...188DEG...26KT...34.05,-120.37"
+     ],
+     "windThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxWindGust": [
+      "60 MPH"
+     ],
+     "hailThreat": [
+      "RADAR INDICATED"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KLOX.SV.W.0004.270101T1158Z-270101T1300Z/"
+     ],
+     "eventEndingTime": [
+      "2027-01-01T05:00:00-08:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVR"
+     ],
+     "NationalWeatherService": [
+      "SVW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.49544af35fd9d3609620dd91daa9c725df6598e7.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -120.32,
+       34.89
+      ],
+      [
+       -120.5,
+       35.05
+      ],
+      [
+       -120.42,
+       35.31
+      ],
+      [
+       -120,
+       35.26
+      ],
+      [
+       -120.12,
+       34.69
+      ],
+      [
+       -120.36,
+       34.68
+      ],
+      [
+       -120.32,
+       34.89
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.49544af35fd9d3609620dd91daa9c725df6598e7.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.49544af35fd9d3609620dd91daa9c725df6598e7.001.1",
+    "areaDesc": "San Luis Obispo, CA; Santa Barbara, CA",
+    "geocode": {
+     "SAME": [
+      "006079",
+      "006083"
+     ],
+     "UGC": [
+      "CAC079",
+      "CAC083"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/CAC079",
+     "https://api.weather.gov/zones/county/CAC083"
+    ],
+    "references": [],
+    "sent": "2027-01-01T03:56:00-08:00",
+    "effective": "2027-01-01T03:56:00-08:00",
+    "onset": "2027-01-01T03:56:00-08:00",
+    "expires": "2027-01-01T04:45:00-08:00",
+    "ends": "2027-01-01T04:45:00-08:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Severe Thunderstorm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Los Angeles/Oxnard CA",
+    "headline": "Severe Thunderstorm Warning issued January 1 at 3:56AM PST until January 1 at 4:45AM PST by NWS Los Angeles/Oxnard CA",
+    "description": "SVRLOX\n\nThe National Weather Service in Los Angeles/Oxnard has issued a\n\n* Severe Thunderstorm Warning for...\nSouth Central San Luis Obispo County in southwestern California...\nNorthwestern Santa Barbara County in southwestern California...\n\n* Until 445 AM PST.\n\n* At 356 AM PST, a severe thunderstorm was located 11 miles northeast\nof Santa Maria, moving north at 30 mph.\n\nHAZARD...60 mph wind gusts and small hail. Small chance of weak\nTornado.\n\nSOURCE...Radar indicated.\n\nIMPACT...Expect damage to roofs, siding, and trees.\n\n* Locations impacted include...\nNipomo, Los Alamos, Sisquoc and Highway 166 between Twitchell Dam\nand the Cuyama Valley.",
+    "instruction": "Seek shelter inside a well-built structure and stay away from\nwindows. This storm is capable of producing damaging winds.\n\nA Tornado Watch remains in effect until 1200 PM PST Friday for a\nportion of southwest California.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVRLOX"
+     ],
+     "WMOidentifier": [
+      "WUUS56 KLOX 011156"
+     ],
+     "eventMotionDescription": [
+      "2027-01-01T11:55:00-00:00...storm...188DEG...26KT...35.0,-120.26"
+     ],
+     "windThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxWindGust": [
+      "60 MPH"
+     ],
+     "hailThreat": [
+      "RADAR INDICATED"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KLOX.SV.W.0003.270101T1156Z-270101T1245Z/"
+     ],
+     "eventEndingTime": [
+      "2027-01-01T04:45:00-08:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVR"
+     ],
+     "NationalWeatherService": [
+      "SVW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.2f093de85c79951c7509d13a87b6a76e64011ebd.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -120.63,
+       34.69
+      ],
+      [
+       -120.2,
+       34.69
+      ],
+      [
+       -120.27,
+       34.44
+      ],
+      [
+       -120.47,
+       34.42
+      ],
+      [
+       -120.53,
+       34.51
+      ],
+      [
+       -120.68,
+       34.55
+      ],
+      [
+       -120.63,
+       34.69
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.2f093de85c79951c7509d13a87b6a76e64011ebd.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.2f093de85c79951c7509d13a87b6a76e64011ebd.001.1",
+    "areaDesc": "Santa Barbara, CA",
+    "geocode": {
+     "SAME": [
+      "006083"
+     ],
+     "UGC": [
+      "CAC083"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/CAC083"
+    ],
+    "references": [],
+    "sent": "2027-01-01T03:46:00-08:00",
+    "effective": "2027-01-01T03:46:00-08:00",
+    "onset": "2027-01-01T03:46:00-08:00",
+    "expires": "2027-01-01T04:45:00-08:00",
+    "ends": "2027-01-01T04:45:00-08:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Severe Thunderstorm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Los Angeles/Oxnard CA",
+    "headline": "Severe Thunderstorm Warning issued January 1 at 3:46AM PST until January 1 at 4:45AM PST by NWS Los Angeles/Oxnard CA",
+    "description": "SVRLOX\n\nThe National Weather Service in Los Angeles/Oxnard has issued a\n\n* Severe Thunderstorm Warning for...\nSouthwestern Santa Barbara County in southwestern California...\n\n* Until 445 AM PST.\n\n* At 346 AM PST, a severe thunderstorm was located near Lompoc,\nmoving north at 30 mph.\n\nHAZARD...60 mph wind gusts and small hail. Small Tornado possible.\n\nSOURCE...Radar indicated.\n\nIMPACT...Expect damage to roofs, siding, and trees.\n\n* Locations impacted include...\nLompoc, Point Conception and Mission Hills.",
+    "instruction": "Seek shelter inside a well-built structure and stay away from\nwindows. This storm is capable of producing damaging winds.\n\nA Tornado Watch remains in effect until 1200 PM PST Friday for a\nportion of southwest California.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVRLOX"
+     ],
+     "WMOidentifier": [
+      "WUUS56 KLOX 011146"
+     ],
+     "eventMotionDescription": [
+      "2027-01-01T11:45:00-00:00...storm...188DEG...26KT...34.59,-120.48"
+     ],
+     "windThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxWindGust": [
+      "60 MPH"
+     ],
+     "hailThreat": [
+      "RADAR INDICATED"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KLOX.SV.W.0002.270101T1146Z-270101T1245Z/"
+     ],
+     "eventEndingTime": [
+      "2027-01-01T04:45:00-08:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVR"
+     ],
+     "NationalWeatherService": [
+      "SVW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.0c3ab08f300d45288601309ee5787f22850b67f4.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -120.21,
+       34.69
+      ],
+      [
+       -120.49,
+       34.68
+      ],
+      [
+       -120.41,
+       34.97
+      ],
+      [
+       -120.37,
+       34.95
+      ],
+      [
+       -120.31,
+       34.9
+      ],
+      [
+       -120.3,
+       34.91
+      ],
+      [
+       -120.29,
+       34.95
+      ],
+      [
+       -120.32,
+       34.98
+      ],
+      [
+       -120.33,
+       35
+      ],
+      [
+       -120.33,
+       35.01
+      ],
+      [
+       -120.13,
+       35.01
+      ],
+      [
+       -120.21,
+       34.69
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.0c3ab08f300d45288601309ee5787f22850b67f4.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.0c3ab08f300d45288601309ee5787f22850b67f4.001.1",
+    "areaDesc": "Santa Barbara, CA",
+    "geocode": {
+     "SAME": [
+      "006083"
+     ],
+     "UGC": [
+      "CAC083"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/CAC083"
+    ],
+    "references": [],
+    "sent": "2027-01-01T03:20:00-08:00",
+    "effective": "2027-01-01T03:20:00-08:00",
+    "onset": "2027-01-01T03:20:00-08:00",
+    "expires": "2027-01-01T04:15:00-08:00",
+    "ends": "2027-01-01T04:15:00-08:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Tornado Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Los Angeles/Oxnard CA",
+    "headline": "Tornado Warning issued January 1 at 3:20AM PST until January 1 at 4:15AM PST by NWS Los Angeles/Oxnard CA",
+    "description": "TORLOX\n\nThe National Weather Service in Los Angeles/Oxnard has issued a\n\n* Tornado Warning for...\nWest-Central and Northwestern Santa Barbara County in southwestern\nCalifornia...\n\n* Until 415 AM PST.\n\n* At 320 AM PST, a severe thunderstorm capable of producing a tornado\nwas located 6 miles east of Lompoc, moving north at 45 mph.\n\nHAZARD...Tornado.\n\nSOURCE...Radar indicated rotation.\n\nIMPACT...Flying debris will be dangerous to those caught without\nshelter. Mobile homes will be damaged or destroyed. Damage\nto roofs, windows and vehicles will occur. Tree damage is\nlikely.\n\n* Locations impacted include...\nLos Alamos and Orcutt.",
+    "instruction": "Move to an interior room on the lowest floor of a well-built building\naway from windows. If you are outdoors, in a mobile home, or in a\nvehicle, move to the closest substantial shelter and protect yourself\nfrom flying debris.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "TORLOX"
+     ],
+     "WMOidentifier": [
+      "WFUS56 KLOX 011120"
+     ],
+     "eventMotionDescription": [
+      "2027-01-01T11:20:00-00:00...storm...201DEG...39KT...34.66,-120.37"
+     ],
+     "maxHailSize": [
+      "0.00"
+     ],
+     "tornadoDetection": [
+      "RADAR INDICATED"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KLOX.TO.W.0002.270101T1120Z-270101T1215Z/"
+     ],
+     "eventEndingTime": [
+      "2027-01-01T04:15:00-08:00"
+     ],
+     "WEAHandling": [
+      "Imminent Threat"
+     ],
+     "CMAMtext": [
+      "NWS: TORNADO WARNING in this area til 4:15 AM PST. Take shelter now. Check media."
+     ],
+     "CMAMlongtext": [
+      "National Weather Service: TORNADO WARNING in this area until 4:15 AM PST. Take shelter now in a basement or an interior room on the lowest floor of a sturdy building. If you are outdoors, in a mobile home, or in a vehicle, move to the closest substantial shelter and protect yourself from flying debris. Check media."
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOR"
+     ],
+     "NationalWeatherService": [
+      "TOW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.2874a6d812f8d57963311822e4566dcff251229e.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -120.52,
+       34.68
+      ],
+      [
+       -120.5,
+       35.05
+      ],
+      [
+       -120.05,
+       35.01
+      ],
+      [
+       -120.12,
+       34.69
+      ],
+      [
+       -120.52,
+       34.68
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.2874a6d812f8d57963311822e4566dcff251229e.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.2874a6d812f8d57963311822e4566dcff251229e.001.1",
+    "areaDesc": "San Luis Obispo, CA; Santa Barbara, CA",
+    "geocode": {
+     "SAME": [
+      "006079",
+      "006083"
+     ],
+     "UGC": [
+      "CAC079",
+      "CAC083"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/CAC079",
+     "https://api.weather.gov/zones/county/CAC083"
+    ],
+    "references": [],
+    "sent": "2027-01-01T03:16:00-08:00",
+    "effective": "2027-01-01T03:16:00-08:00",
+    "onset": "2027-01-01T03:16:00-08:00",
+    "expires": "2027-01-01T04:15:00-08:00",
+    "ends": "2027-01-01T04:15:00-08:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Severe Thunderstorm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Los Angeles/Oxnard CA",
+    "headline": "Severe Thunderstorm Warning issued January 1 at 3:16AM PST until January 1 at 4:15AM PST by NWS Los Angeles/Oxnard CA",
+    "description": "SVRLOX\n\nThe National Weather Service in Los Angeles/Oxnard has issued a\n\n* Severe Thunderstorm Warning for...\nSouth Central San Luis Obispo County in southwestern California...\nNorthwestern Santa Barbara County in southwestern California...\n\n* Until 415 AM PST.\n\n* At 316 AM PST, a severe thunderstorm was located 5 miles northeast\nof Lompoc, moving north at 30 mph.\n\nHAZARD...60 mph wind gusts and quarter size hail. Small chance for\nTornado.\n\nSOURCE...Radar indicated.\n\nIMPACT...Hail damage to vehicles is expected. Expect wind damage to\nroofs, siding, and trees.\n\n* Locations impacted include...\nSanta Maria, Lompoc, Nipomo, Vandenberg Space Force Base and\nOrcutt.",
+    "instruction": "Seek shelter inside a well-built structure and stay away from\nwindows. This storm is capable of producing damaging winds and large\nhail.\n\nA Tornado Watch remains in effect until 1200 PM PST Friday for a\nportion of southwest California.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVRLOX"
+     ],
+     "WMOidentifier": [
+      "WUUS56 KLOX 011116"
+     ],
+     "eventMotionDescription": [
+      "2027-01-01T11:15:00-00:00...storm...188DEG...26KT...34.71,-120.41"
+     ],
+     "windThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxWindGust": [
+      "60 MPH"
+     ],
+     "hailThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxHailSize": [
+      "1.00"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KLOX.SV.W.0001.270101T1116Z-270101T1215Z/"
+     ],
+     "eventEndingTime": [
+      "2027-01-01T04:15:00-08:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVR"
+     ],
+     "NationalWeatherService": [
+      "SVW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.1a267fdf85136b9c92f678b8916f9ab368c5d3be.002.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.1a267fdf85136b9c92f678b8916f9ab368c5d3be.002.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.1a267fdf85136b9c92f678b8916f9ab368c5d3be.002.1",
+    "areaDesc": "East Santa Barbara Channel from Pt. Conception to Pt. Mugu CA including Santa Cruz Island; Inner waters from Point Mugu to San Mateo Pt. CA including Santa Catalina and Anacapa Islands; Waters from Pt. Sal to Santa Cruz Island CA and westward 60 nm including San Miguel and Santa Rosa Islands; Outer waters from Santa Cruz Island to San Clemente Island to 60 NM offshore including San Nicolas and Santa Barbara Islands",
+    "geocode": {
+     "SAME": [
+      "057650",
+      "057655",
+      "057673",
+      "057676"
+     ],
+     "UGC": [
+      "PZZ650",
+      "PZZ655",
+      "PZZ673",
+      "PZZ676"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/forecast/PZZ650",
+     "https://api.weather.gov/zones/forecast/PZZ655",
+     "https://api.weather.gov/zones/forecast/PZZ673",
+     "https://api.weather.gov/zones/forecast/PZZ676"
+    ],
+    "references": [],
+    "sent": "2027-01-01T02:47:00-08:00",
+    "effective": "2027-01-01T02:47:00-08:00",
+    "onset": "2027-01-01T02:47:00-08:00",
+    "expires": "2027-01-01T12:00:00-08:00",
+    "ends": "2027-01-01T12:00:00-08:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Tornado Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Los Angeles/Oxnard CA",
+    "headline": "Tornado Watch issued January 1 at 2:47AM PST until January 1 at 12:00PM PST by NWS Los Angeles/Oxnard CA",
+    "description": "THE NATIONAL WEATHER SERVICE HAS ISSUED TORNADO WATCH 1 IN EFFECT\nUNTIL NOON PST TODAY FOR THE FOLLOWING AREAS\n\nTHIS WATCH INCLUDES THE FOLLOWING ADJACENT COASTAL WATERS\n\nEAST SANTA BARBARA CHANNEL FROM PT. CONCEPTION TO PT. MUGU CA\nINCLUDING SANTA CRUZ ISLAND\nINNER WATERS FROM POINT MUGU TO SAN MATEO PT. CA INCLUDING SANTA\nCATALINA AND ANACAPA ISLANDS\nWATERS FROM PT. SAL TO SANTA CRUZ ISLAND CA AND WESTWARD 60 NM\nINCLUDING SAN MIGUEL AND SANTA ROSA ISLANDS\nOUTER WATERS FROM SANTA CRUZ ISLAND TO SAN CLEMENTE ISLAND TO\n60 NM OFFSHORE INCLUDING SAN NICOLAS AND SANTA BARBARA ISLANDS",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNLOX"
+     ],
+     "WMOidentifier": [
+      "WWUS66 KLOX 011047"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KLOX.TO.A.0001.270101T1047Z-270101T2000Z/"
+     ],
+     "eventEndingTime": [
+      "2027-01-01T12:00:00-08:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOA"
+     ],
+     "NationalWeatherService": [
+      "TOA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.1a267fdf85136b9c92f678b8916f9ab368c5d3be.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.1a267fdf85136b9c92f678b8916f9ab368c5d3be.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.1a267fdf85136b9c92f678b8916f9ab368c5d3be.001.1",
+    "areaDesc": "Los Angeles, CA; Santa Barbara, CA; Ventura, CA",
+    "geocode": {
+     "SAME": [
+      "006037",
+      "006083",
+      "006111"
+     ],
+     "UGC": [
+      "CAC037",
+      "CAC083",
+      "CAC111"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/CAC037",
+     "https://api.weather.gov/zones/county/CAC083",
+     "https://api.weather.gov/zones/county/CAC111"
+    ],
+    "references": [],
+    "sent": "2027-01-01T02:47:00-08:00",
+    "effective": "2027-01-01T02:47:00-08:00",
+    "onset": "2027-01-01T02:47:00-08:00",
+    "expires": "2027-01-01T12:00:00-08:00",
+    "ends": "2027-01-01T12:00:00-08:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Tornado Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Los Angeles/Oxnard CA",
+    "headline": "Tornado Watch issued January 1 at 2:47AM PST until January 1 at 12:00PM PST by NWS Los Angeles/Oxnard CA",
+    "description": "THE NATIONAL WEATHER SERVICE HAS ISSUED TORNADO WATCH 1 IN EFFECT\nUNTIL NOON PST TODAY FOR THE FOLLOWING AREAS\n\nIN CALIFORNIA THIS WATCH INCLUDES 3 COUNTIES\n\nIN SOUTHWEST CALIFORNIA\n\nLOS ANGELES           SANTA BARBARA         VENTURA\n\nTHIS INCLUDES THE CITIES OF CAMARILLO, EAST LOS ANGELES,\nGLENDALE, GOLETA, LOMPOC, LONG BEACH, OXNARD, PASADENA, POMONA,\nSANTA BARBARA, SANTA CLARITA, SANTA MARIA, SIMI VALLEY,\nTHOUSAND OAKS, AND TORRANCE.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNLOX"
+     ],
+     "WMOidentifier": [
+      "WWUS66 KLOX 011047"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KLOX.TO.A.0001.270101T1047Z-270101T2000Z/"
+     ],
+     "eventEndingTime": [
+      "2027-01-01T12:00:00-08:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOA"
+     ],
+     "NationalWeatherService": [
+      "TOA"
+     ]
+    }
+   }
+  }
+ ],
+ "title": "Current watches, warnings, and advisories",
+ "updated": "2027-01-01T12:06:32+00:00"
+}
