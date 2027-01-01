@@ -26,6 +26,7 @@ jobs:
       - run: node tests/event-lead.test.js
       - run: node tests/self-hosted-fonts.test.js
       - run: node tests/actions-pinned.test.js
+      - run: node tests/publish-retry.test.js
       - run: node tests/threats-core.test.js && node tests/threats-colors.test.js && node tests/threats-codes.test.js && node tests/threats-feeds.test.js && node tests/spc-report-fixtures.test.js && node tests/threats-match.test.js && node tests/threats-outlook.test.js && node tests/threats-functions.test.mjs
       - run: node tests/official-hazards.test.js
       - run: node tests/severe-research.test.js
