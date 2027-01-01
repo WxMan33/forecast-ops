@@ -95,9 +95,10 @@ with sync_playwright() as p:
  page.locator('#fold_ops_blend_models > summary').click()
 
  assert page.locator('#daily tbody tr').count()>=14
- # the last day: the forecast ends 11 PM, before the day's last hour, so its totals say so (never a blank or a shorter sum)
+ # the last day: the forecast ends 11 PM, before the day's last hour, so its totals say so (never a blank or a shorter sum);
+ # "11" and "PM" are joined by a no-break space so a wrapped note never splits them (train B row 1)
  last=[r for r in page.locator('#daily tbody tr:not(.detrow):not(.impact-detail)').all() if r.is_visible()][-1].inner_text()
- assert 'n/a' in last and 'ends 11 PM' in last,last
+ assert 'n/a' in last and 'ends 11\u00a0PM' in last,repr(last)
  assert '-0.00' not in page.locator('#daily').inner_text()
  headings=page.locator('#daily thead').text_content().lower()
  assert 'broadcast' in headings and 'source highs' not in headings
