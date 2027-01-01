@@ -1,0 +1,145 @@
+"""M-13 rain and lightning loaders for the P0 truth (M-16a): MRMS PrecipRate frames and GOES GLM L2 LCFA flashes for one venue.
+
+Fixture-only until a job is preflighted: every case is opened through loaders.Loader (pinned development list, holdouts refused,
+licence preflight, per-file SHA-256), and only then decoded. Register rows (r23): `mrms-core` (PrecipRate, R and P CLEAR;
+record the MRMS version per case; display "Radar data: NOAA/NSSL MRMS. Data Source: Environment and Climate Change Canada.")
+and `goes-glm-lcfa` (R and P CLEAR; label it satellite total lightning, not ground strokes; no safety use without Brad).
+
+The GRIB2 and NetCDF decoding is injected (decode_mrms, decode_glm), so this module is standard library only and the decoders
+(eccodes / h5py, rows `cfgrib-eccodes` and `python-scientific`) are a separate adapter. The decoded-array contract is checked
+here, fail closed:
+  decode_mrms(bytes) -> {"lat": [...], "lon": [...], "value": [...], optional "version": str}   (flat, equal lengths; mm/h)
+  decode_glm(bytes)  -> {"flash_time": [...epoch s], "flash_lat": [...], "flash_lon": [...]}   (equal lengths)
+A negative PrecipRate is never a rate: it is read as missing, whatever sentinel MRMS uses, so no sentinel can pass as "dry".
+GLM flashes are kept whatever their quality flag (a dropped flash could make a false all-clear); the centroid is used as given.
+"""
+import calendar
+import math
+import re
+
+RAIN_RADIUS_KM = 2.0     # M-16a: max PrecipRate over pixels within 2 km of the venue
+MRMS_V12_FROM = calendar.timegm((2020, 10, 14, 0, 0, 0))  # register condition: MRMS v12 from 2020-10-14
+MRMS_RE = re.compile(r"(?:^|/)MRMS_PrecipRate_00\.00_(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})\.grib2(?:\.gz)?$")
+GLM_RE = re.compile(r"(?:^|/)OR_GLM-L2-LCFA_G(\d{2})_s(\d{4})(\d{3})(\d{2})(\d{2})(\d{2})(\d)_e\d{14}_c\d{14}\.nc$")
+
+
+class IntegrityError(Exception):
+    pass
+
+
+def km(a, b):
+    """Great-circle distance in km between (lat, lon) points (mean Earth radius 6371.0088 km), as in M-16a."""
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 2 * 6371.0088 * math.asin(math.sqrt(h))
+
+
+def mrms_time(path):
+    """Valid time (epoch s, UTC) from an MRMS PrecipRate file name, or None if the name isn't one."""
+    m = MRMS_RE.search(path)
+    if not m:
+        return None
+    y, mo, d, hh, mi, ss = (int(x) for x in m.groups())
+    return calendar.timegm((y, mo, d, hh, mi, ss))
+
+
+def glm_start(path):
+    """Scan start (epoch s, UTC, whole seconds) from a GLM L2 LCFA file name, or None if the name isn't one."""
+    m = GLM_RE.search(path)
+    if not m:
+        return None
+    _, y, doy, hh, mi, ss, _tenth = m.groups()
+    return calendar.timegm((int(y), 1, 1, int(hh), int(mi), int(ss))) + (int(doy) - 1) * 86400
+
+
+def _finite(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def _check_lengths(d, keys, what):
+    if not isinstance(d, dict) or any(k not in d for k in keys):
+        raise IntegrityError("%s decoder output lacks %s" % (what, keys))
+    n = {len(d[k]) for k in keys}
+    if len(n) != 1:
+        raise IntegrityError("%s decoder arrays differ in length" % what)
+
+
+def _check_coords(lats, lons, what):
+    for la, lo in zip(lats, lons):
+        if not (_finite(la) and _finite(lo) and -90 <= la <= 90 and -180 <= lo <= 360):
+            raise IntegrityError("%s coordinate out of range: %r, %r" % (what, la, lo))
+
+
+def frame_rate(lats, lons, values, venue, radius_km=RAIN_RADIUS_KM):
+    """Max PrecipRate (mm/h) over pixels within radius_km of the venue (inclusive), or None if there are no such pixels or any
+    of them is missing (negative or not finite). 0-360 longitudes work as they are."""
+    near = []
+    for la, lo, v in zip(lats, lons, values):
+        if km((la, lo), venue) <= radius_km:  # haversine is the same for lon and lon + 360, so 0-360 grids need no folding
+            near.append(v)
+    if not near or any(not _finite(v) or v < 0 for v in near):
+        return None
+    return float(max(near))
+
+
+def mrms_frames(files, venue, window, decode_mrms, radius_km=RAIN_RADIUS_KM):
+    """files: {path: bytes} (already opened by Loader.open_case). Returns (frames, meta): frames = sorted [(t, rate or None)]
+    for PrecipRate files valid in window = (t0, t1) inclusive; meta = {"mrms_version", "files"}.
+    Refuses (IntegrityError) a duplicate valid time, a bad decoder output, or a time before MRMS v12 (2020-10-14)."""
+    t0, t1 = window
+    frames, versions, used = {}, set(), []
+    for path in sorted(files):
+        t = mrms_time(path)
+        if t is None or not (t0 <= t <= t1):
+            continue
+        if t in frames:
+            raise IntegrityError("two PrecipRate files valid at %d" % t)
+        if t < MRMS_V12_FROM:
+            raise IntegrityError("PrecipRate before MRMS v12 (2020-10-14): %s" % path)
+        d = decode_mrms(files[path])
+        _check_lengths(d, ("lat", "lon", "value"), "MRMS")
+        _check_coords(d["lat"], d["lon"], "MRMS")
+        frames[t] = frame_rate(d["lat"], d["lon"], d["value"], venue, radius_km)
+        versions.add(d.get("version") or "v12")
+        used.append(path)
+    if len(versions) > 1:
+        raise IntegrityError("MRMS version changes inside one case window: %s" % sorted(versions))
+    return sorted(frames.items()), {"mrms_version": next(iter(versions)) if versions else None, "files": used}
+
+
+def glm_flashes(files, window, decode_glm):
+    """files: {path: bytes}. Returns (flashes, file_starts, meta): every flash [(t, lat, lon)] from GLM files whose scan starts
+    in [t0 - 20 s, t1]; file_starts for M-16a's missing-file refusal; meta = {"files", "satellites"}.
+    Refuses a duplicate scan start, a bad decoder output, or GLM files from more than one satellite in one case."""
+    t0, t1 = window
+    starts, flashes, sats, used = set(), [], set(), []
+    for path in sorted(files):
+        s = glm_start(path)
+        if s is None or not (t0 - 20 <= s <= t1):
+            continue
+        if s in starts:
+            raise IntegrityError("two GLM files start at %d" % s)
+        d = decode_glm(files[path])
+        _check_lengths(d, ("flash_time", "flash_lat", "flash_lon"), "GLM")
+        _check_coords(d["flash_lat"], d["flash_lon"], "GLM")
+        if any(not _finite(x) for x in d["flash_time"]):
+            raise IntegrityError("GLM flash time not finite in %s" % path)
+        starts.add(s)
+        sats.add(GLM_RE.search(path).group(1))
+        flashes += [(float(t), float(la), float(lo)) for t, la, lo in zip(d["flash_time"], d["flash_lat"], d["flash_lon"])]
+        used.append(path)
+    if len(sats) > 1:
+        raise IntegrityError("GLM files from several satellites in one case: %s" % sorted(sats))
+    return sorted(flashes), sorted(starts), {"files": used, "satellites": sorted(sats)}
+
+
+def venue_case(loader, case, venue, window, decode_mrms, decode_glm):
+    """One venue case for M-16a, in the Loader's order (development list, holdouts refused, preflight, SHA-256), then decoded.
+    Returns {"frames", "flashes", "file_starts", "meta"}."""
+    files = loader.open_case(case)
+    frames, mmeta = mrms_frames(files, venue, window, decode_mrms)
+    flashes, starts, gmeta = glm_flashes(files, window, decode_glm)
+    return {"frames": frames, "flashes": flashes, "file_starts": starts,
+            "meta": {"case": case, "mrms": mmeta, "glm": gmeta,
+                     "attribution": ["Radar data: NOAA/NSSL MRMS. Data Source: Environment and Climate Change Canada.",
+                                     "NOAA GOES GLM (satellite total lightning, not ground strokes)"]}}
