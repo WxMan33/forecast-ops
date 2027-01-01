@@ -186,12 +186,33 @@ check("glm flags: a non-integer flag is refused",
       and raises(lambda: R.glm_flashes({glm_name(T): qfile([A], [True])}, (T, T + 60), dec), R.IntegrityError))
 
 
+# ---- native cadence (ws8): median spacing of the case's PrecipRate file series ----
+check("native_cadence: a 2-minute series -> 120", R.native_cadence(range(T, T + 3600, 120)) == 120)
+check("native_cadence: a 4-minute series -> 240 (run as 240, not as 120 with every other frame missing)",
+      R.native_cadence(range(T, T + 3600, 240)) == 240)
+check("native_cadence: a 2-minute series with a few gaps -> still 120",
+      R.native_cadence([t for t in range(T, T + 3600, 120) if t not in (T + 600, T + 1200, T + 1800)]) == 120)
+check("native_cadence: order and duplicates don't matter",
+      R.native_cadence([T + 240, T, T + 120, T + 120]) == 120 and R.native_cadence([T, T, T, T + 120]) == 120)
+check("native_cadence: a 4-minute series with one stray file 2 min after another -> still 240 (median, not the smallest)",
+      R.native_cadence(sorted(list(range(T, T + 3600, 240)) + [T + 1320])) == 240)
+check("native_cadence: median_low is an actual spacing (even count of spacings)", R.native_cadence([T, T + 120, T + 360]) == 120)
+check("native_cadence: fewer than two times -> None", R.native_cadence([T]) is None and R.native_cadence([]) is None)
+four = {mrms_name(t): mfile(0.0) for t in range(T - 1200, T + 1200, 240)}
+fr4, m4 = R.mrms_frames(four, CVG, (T, T + 600), dec)
+check("mrms_frames: records the native cadence of all the case's files, not just the window's",
+      m4["cadence_s"] == 240 and [t for t, _ in fr4] == [T, T + 240, T + 480])
+check("mrms_frames: one file -> cadence None", R.mrms_frames({mrms_name(T): mfile(0.0)}, CVG, W, dec)[1]["cadence_s"] is None)
+check("mrms_frames: non-PrecipRate names don't count toward the cadence",
+      R.mrms_frames({mrms_name(T): mfile(0.0), mrms_name(T + 120): mfile(0.0), glm_name(T + 60): b"x"}, CVG, W, dec)[1]["cadence_s"] == 120)
+
+
 # ---- through the Loader: holdouts refused first, then preflight, then SHA, then decoding ----
 def sha(b):
     return hashlib.sha256(b).hexdigest()
 
 
-case_files = {mrms_name(T): mfile(0.0), glm_name(T): gfile([])}
+case_files = {mrms_name(T): mfile(0.0), mrms_name(T + 240): mfile(0.0), glm_name(T): gfile([])}
 man = {"dev-1": {p: sha(b) for p, b in case_files.items()}, "HOLD-1": {p: sha(b) for p, b in case_files.items()}}
 opened, decoded = [], []
 
@@ -212,6 +233,8 @@ check("venue_case: frames, flashes and file starts for M-16a, with both attribut
       out["frames"] == [(T, 0.0)] and out["flashes"] == [] and out["file_starts"] == [T]
       and "Radar data: NOAA/NSSL MRMS. Data Source: Environment and Climate Change Canada." in out["meta"]["attribution"]
       and any("not ground strokes" in a for a in out["meta"]["attribution"]) and out["flagged"] is None)
+check("venue_case: the case's native MRMS cadence, from all its files (the window holds one), top level and in meta",
+      out["cadence_s"] == 240 and out["meta"]["mrms"]["cadence_s"] == 240)
 opened.clear()
 decoded.clear()
 check("venue_case: a holdout is refused before any file is opened or decoded",
@@ -221,6 +244,11 @@ check("venue_case: a refused preflight opens and decodes nothing",
       raises(lambda: R.venue_case(ld2, "dev-1", CVG, (T, T + 60), dec_count, dec_count), PermissionError) and opened == [] and decoded == [])
 bad = dict(man, **{"dev-1": dict(man["dev-1"], **{mrms_name(T): "0" * 64})})
 ld3 = L.Loader({"dev-1": "fold0"}, {"HOLD-1"}, bad, lambda paths: {"decision": "ALLOW"}, opener)
+one_files = {mrms_name(T): mfile(0.0), glm_name(T): gfile([])}
+ld4 = L.Loader({"dev-1": "fold0"}, set(), {"dev-1": {p: sha(b) for p, b in one_files.items()}}, lambda paths: {"decision": "ALLOW"},
+               lambda p: one_files[p])
+check("venue_case: a case with one PrecipRate file is refused (no cadence)",
+      raises(lambda: R.venue_case(ld4, "dev-1", CVG, (T, T + 60), dec, dec), R.IntegrityError))
 check("venue_case: a hash mismatch decodes nothing", raises(lambda: R.venue_case(ld3, "dev-1", CVG, (T, T + 60), dec_count, dec_count), L.IntegrityError)
       and decoded == [])
 

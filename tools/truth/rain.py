@@ -19,6 +19,7 @@ Flagged flashes (flag != 0) are also listed separately, for M-16a's reporting-on
 import calendar
 import math
 import re
+import statistics
 
 RAIN_RADIUS_KM = 2.0     # M-16a: max PrecipRate over pixels within 2 km of the venue
 MRMS_V12_FROM = calendar.timegm((2020, 10, 14, 0, 0, 0))  # register condition: MRMS v12 from 2020-10-14
@@ -92,9 +93,20 @@ def frame_rate(lats, lons, values, venue, radius_km=RAIN_RADIUS_KM):
     return float(max(near))
 
 
+def native_cadence(times):
+    """ws8: the native cadence (s) of one file series, the median spacing of its distinct sorted valid times (median_low, so
+    always an actual spacing). None with fewer than two times. M-16a takes it as cadence_s, so a 4-minute series is run as
+    one, not as a 2-minute series with every other frame missing (which would be capped, unknown)."""
+    ts = sorted(set(times))
+    if len(ts) < 2:
+        return None
+    return statistics.median_low([b - a for a, b in zip(ts, ts[1:])])
+
+
 def mrms_frames(files, venue, window, decode_mrms, radius_km=RAIN_RADIUS_KM):
     """files: {path: bytes} (already opened by Loader.open_case). Returns (frames, meta): frames = sorted [(t, rate or None)]
-    for PrecipRate files valid in window = (t0, t1) inclusive; meta = {"mrms_version", "files"}.
+    for PrecipRate files valid in window = (t0, t1) inclusive; meta = {"mrms_version", "files", "cadence_s"}, cadence_s the
+    native cadence of ALL the case's PrecipRate files (not only the window's; None if fewer than two).
     Refuses (IntegrityError) a duplicate valid time, a bad decoder output, or a time before MRMS v12 (2020-10-14)."""
     t0, t1 = window
     frames, versions, used = {}, set(), []
@@ -116,7 +128,8 @@ def mrms_frames(files, venue, window, decode_mrms, radius_km=RAIN_RADIUS_KM):
         used.append(path)
     if len(versions) > 1:
         raise IntegrityError("MRMS version changes inside one case window: %s" % sorted(versions))
-    return sorted(frames.items()), {"mrms_version": next(iter(versions)) if versions else None, "files": used}
+    return sorted(frames.items()), {"mrms_version": next(iter(versions)) if versions else None, "files": used,
+                                    "cadence_s": native_cadence(t for t in map(mrms_time, files) if t is not None)}
 
 
 def glm_flashes(files, window, decode_glm):
@@ -159,11 +172,15 @@ def glm_flashes(files, window, decode_glm):
 
 def venue_case(loader, case, venue, window, decode_mrms, decode_glm):
     """One venue case for M-16a, in the Loader's order (development list, holdouts refused, preflight, SHA-256), then decoded.
-    Returns {"frames", "flashes", "file_starts", "flagged", "meta"} (flagged as in glm_flashes: a list, or None if no flag data)."""
+    Returns {"frames", "flashes", "file_starts", "flagged", "cadence_s", "meta"} (flagged as in glm_flashes: a list, or None if
+    no flag data; cadence_s the case's native MRMS cadence, to pass to M-16a, also in meta["mrms"]).
+    Refuses (IntegrityError) a case with fewer than two PrecipRate files: its cadence can't be detected."""
     files = loader.open_case(case)
     frames, mmeta = mrms_frames(files, venue, window, decode_mrms)
+    if mmeta["cadence_s"] is None:
+        raise IntegrityError("case %s: fewer than two PrecipRate files, so the MRMS cadence can't be detected" % case)
     flashes, starts, gmeta = glm_flashes(files, window, decode_glm)
-    return {"frames": frames, "flashes": flashes, "file_starts": starts, "flagged": gmeta["flagged"],
+    return {"frames": frames, "flashes": flashes, "file_starts": starts, "flagged": gmeta["flagged"], "cadence_s": mmeta["cadence_s"],
             "meta": {"case": case, "mrms": mmeta, "glm": gmeta,
                      "attribution": ["Radar data: NOAA/NSSL MRMS. Data Source: Environment and Climate Change Canada.",
                                      "NOAA GOES GLM (satellite total lightning, not ground strokes)"]}}
