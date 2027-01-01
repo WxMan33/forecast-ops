@@ -210,6 +210,14 @@ check("evaluate_windows: outcome counts per event", ev["per_event"]["A"]["rain_o
       and ev["per_event"]["B"]["lightning_outcomes"] == {"missing:glm_missing": 2} and len(ev["outcomes"]) == 4)
 
 # ---- ws9 review: lightning censoring and four boundaries ----
+def raises_value(fn):
+    try:
+        fn()
+    except ValueError:
+        return True
+    return False
+
+
 def raises_gap(fn):
     try:
         fn()
@@ -250,6 +258,46 @@ check("boundary: the first GLM file at t0 missing refuses the window",
 check("boundary: window starting mid-slot needs the slot that contains t0",
       raises_gap(lambda: E.lightning_clearance([], [x for x in files(0, 3600) if x != 0], CVG, (10, 3600)))
       and E.lightning_clearance([], files(0, 3600), CVG, (10, 3600))["alerts"] == [])
+
+# ---- cadence parameter (INC-1 post-hash note 1, #84 8272028532) ----
+S6 = 360
+
+
+def grid(bits, cad=S6):
+    """A stepped series: step i covers [i*cad, (i+1)*cad); the window ends at last step + cadence (note 1 C)."""
+    return [(i * cad, 1.0 if b == "1" else 0.0) for i, b in enumerate(bits)], (0, len(bits) * cad)
+
+
+check("cadence: MRMS defaults unchanged (120 s nominal, 240 s max)", E.MRMS_NOMINAL_S == 120 and E.MRMS_MAX_GAP_S == 240
+      and inspect.signature(E.rain_episodes).parameters["cadence_s"].default == 120
+      and inspect.signature(E.rain_outcome).parameters["cadence_s"].default == 120)
+f, w = grid("0000010000000000")
+check("cadence 360: one wet step is not an arrival", E.rain_episodes(f, w, S6) == [] and E.rain_outcome(f, w, S6)["outcome"] == "no_hit")
+f, w = grid("0000011000000000")
+r = E.rain_episodes(f, w, S6)
+check("cadence 360: two wet steps arrive at the first", len(r) == 1 and r[0]["start"] == 5 * S6 and r[0]["end"] == 7 * S6)
+f, w = grid("0000000000000000")
+check("cadence 360: a 6-minute series is refused under the MRMS default", E.rain_outcome(f, w)["outcome"] == "missing:mrms_gap")
+check("cadence 360: a complete 6-minute series, dry -> no_hit", E.rain_outcome(f, w, S6)["outcome"] == "no_hit")
+f2 = f[:5] + f[6:]
+check("cadence 360: a 720 s gap is tolerated (unknown)", E.rain_outcome(f2, w, S6)["outcome"] == "unknown")
+f3 = f[:5] + [(6 * S6 + 1, 0.0)] + f[7:]
+check("cadence 360: a 721 s gap refuses", E.rain_outcome(f3, w, S6)["outcome"] == "missing:mrms_gap")
+for n, want in ((2, [[]]), (3, [[(6, 9)]]), (4, [[(6, 10)]]), (5, [[], []])):
+    f, w = grid("000011" + "0" * n + "11" + "0" * 8)
+    got = [[(a // S6, b // S6) for a, b in ep["gaps"]] for ep in E.rain_episodes(f, w, S6)]
+    check("cadence 360: %d dry steps between wet runs -> %s" % (n, ("no break", "a break", "a break", "two episodes")[n - 2]), got == want)
+f, w = grid("000000000000000011")
+r = E.rain_episodes(f, w, S6)
+check("cadence 360: t1 = last step + cadence: two wet steps at the end arrive, end_censored", len(r) == 1 and r[0]["end_censored"] is True)
+f, w = grid("1000000000000")
+r = E.rain_episodes(f, (-S6, w[1]), S6)
+check("cadence 360: one wet step at the first frame, 360 s after t0 (within 2 x cadence), is an onset-censored episode",
+      len(r) == 1 and r[0]["start"] == 0 and r[0]["onset_censored"] is True)
+check("cadence: a non-positive cadence is refused", raises_value(lambda: E.rain_episodes(f, w, 0)) and raises_value(lambda: E.rain_outcome(f, w, -1)))
+ev2 = E.evaluate_windows([{"event": "C", "venue": CVG, "window": grid("0" * 12)[1], "frames": grid("0" * 12)[0],
+                           "flashes": [], "files": files(0, 12 * S6), "cadence_s": S6}])
+check("cadence: evaluate_windows passes an item's cadence_s", ev2["outcomes"][0][2] == "no_hit" and ev2["refused"]["mrms_gap"] == 0)
 
 print("%d failed" % len(FAILS))
 sys.exit(1 if FAILS else 0)

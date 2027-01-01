@@ -1,7 +1,7 @@
 """M-16a Live Venue episode truth: three truths, scored separately, each a pure function on one venue's time series.
 Synthetic fixtures only until data; standard library only; no network.
 
-  rain_episodes(frames, window)            arrival/departure and the gaps inside each episode (MRMS PrecipRate)
+  rain_episodes(frames, window, cadence_s)  arrival/departure and the gaps inside each episode (MRMS PrecipRate)
   lightning_clearance(flashes, files, venue, window)   30-minute all-clear after the last nearby flash (GLM); takes no rain input
 
 Times are UTC seconds. A data gap in the window refuses the whole window (fail closed): a dry or clear period is never invented.
@@ -17,9 +17,10 @@ ONSET_PERSIST_S = 10 * 60     # a wet run must last at least this long to start 
 GAP_MIN_S = 15 * 60           # a dry spell inside an episode this long or longer (and shorter than END_DRY_S) is a gap;
                               # 15 min is the break rule in ws1b's replay: truth and replay use one definition (ws8, #84)
 END_DRY_S = 30 * 60           # a dry spell this long ends the episode
-MRMS_MAX_GAP_S = 4 * 60       # frames further apart than this (or a missing value) refuse the window
-MRMS_NOMINAL_S = 2 * 60       # MRMS PrecipRate cadence: a window is fully observed when no gap (or edge) exceeds this;
-                              # gaps over this but within MRMS_MAX_GAP_S are tolerated, not observed (outcome `unknown`)
+MRMS_NOMINAL_S = 2 * 60       # MRMS PrecipRate cadence, the default `cadence_s`. For any cadence (INC-1 post-hash note 1, #84):
+                              # a window is fully observed when no gap (or edge) exceeds the cadence; gaps over it but within
+                              # 2 x cadence are tolerated, not observed (outcome `unknown`); longer gaps refuse the window
+MRMS_MAX_GAP_S = 2 * MRMS_NOMINAL_S  # 240 s: the MRMS default max gap
 LIGHTNING_RADIUS_KM = 16.0934  # 10 statute miles, inclusive
 CLEAR_AFTER_S = 30 * 60       # all-clear this long after the last nearby flash; a new flash restarts it
 GLM_FILE_S = 20               # GLM L2 LCFA files every 20 s; any missing one refuses the window
@@ -48,32 +49,42 @@ def frame_rate(pixels, venue):
     return max(near)
 
 
-def _check_frames(frames, window):
+def _max_gap(cadence_s):
+    if not (isinstance(cadence_s, (int, float)) and not isinstance(cadence_s, bool) and cadence_s > 0):
+        raise ValueError("cadence_s must be a positive number of seconds")
+    return 2 * cadence_s
+
+
+def _check_frames(frames, window, max_gap):
     t0, t1 = window
     ts = [t for t, _ in frames]
     if not frames or ts != sorted(ts) or len(set(ts)) != len(ts):
         raise DataGap("mrms_gap", "frames missing, unsorted or duplicated")
-    if ts[0] - t0 > MRMS_MAX_GAP_S or t1 - ts[-1] > MRMS_MAX_GAP_S:
+    if ts[0] - t0 > max_gap or t1 - ts[-1] > max_gap:
         raise DataGap("mrms_gap", "window edge not covered")
     for (a, ra), (b, _) in zip(frames, frames[1:]):
-        if b - a > MRMS_MAX_GAP_S:
+        if b - a > max_gap:
             raise DataGap("mrms_gap", "MRMS gap %d s at %d" % (b - a, a))
     for t, r in frames:
         if r is None:
             raise DataGap("mrms_gap", "missing MRMS value at %d" % t)
 
 
-def rain_episodes(frames, window):
+def rain_episodes(frames, window, cadence_s=MRMS_NOMINAL_S):
     """frames: [(t, rate mm/h)] for one venue (rate from frame_rate), covering window = (t0, t1).
     Returns [{'start', 'end', 'gaps': [(start, end)], 'onset_censored', 'end_censored'}].
       start: first wet frame of a run lasting >= ONSET_PERSIST_S (run = first wet frame to the first dry frame after it);
       end: first dry frame of a dry spell lasting >= END_DRY_S (None if still raining or not yet dry that long at t1);
       gaps: dry spells inside the episode lasting GAP_MIN_S (15 min) up to, not including, END_DRY_S;
       onset_censored: wet at the window start, or the onset is within END_DRY_S of it (may be a gap's end, not a new episode).
-      Frames before t0 are accepted (the edge check only needs one within MRMS_MAX_GAP_S of t0), so an episode can start before
+      cadence_s: the step cadence (default MRMS's 120 s; 360 s for ws1b's 6-minute steps). Gaps over 2 x cadence refuse.
+      Each frame stands for [t, next frame) and the last for [t, t1): pass t1 = last step + cadence for a stepped series.
+      Arrival needs a wet run >= ONSET_PERSIST_S (on a 6-minute grid, >= 2 consecutive wet steps; one step is not an arrival).
+      Frames before t0 are accepted (the edge check only needs one within 2 x cadence of t0), so an episode can start before
       t0; it is then onset_censored.
     Raises DataGap rather than inventing a dry period."""
-    _check_frames(frames, window)
+    max_gap = _max_gap(cadence_s)
+    _check_frames(frames, window, max_gap)
     t0, t1 = window
     wet = [(t, r >= RAIN_RATE_MM_H) for t, r in frames]
     # runs of equal state: (state, start, end_exclusive) where end is the next run's start or t1
@@ -88,7 +99,7 @@ def rain_episodes(frames, window):
     for k, (w, a, b) in enumerate(runs):
         last = k == len(runs) - 1
         if cur is None:
-            if w and (b - a >= ONSET_PERSIST_S or (k == 0 and a <= t0 + MRMS_MAX_GAP_S)):
+            if w and (b - a >= ONSET_PERSIST_S or (k == 0 and a <= t0 + max_gap)):
                 cur = {"start": a, "end": None, "gaps": [], "onset_censored": a - t0 < END_DRY_S, "end_censored": False}
                 if last:
                     cur["end_censored"] = True
@@ -147,30 +158,30 @@ def lightning_clearance(flashes, file_starts, venue, window):
     return {"alerts": alerts, "clear_known_from": t0 + CLEAR_AFTER_S}
 
 
-def _fully_observed(frames, window):
-    """True when the window edges and every gap between frames are within the nominal MRMS cadence (MRMS_NOMINAL_S)."""
+def _fully_observed(frames, window, cadence_s):
+    """True when the window edges and every gap between frames are within the cadence."""
     t0, t1 = window
     ts = [t for t, _ in frames]
-    if ts[0] - t0 > MRMS_NOMINAL_S or t1 - ts[-1] > MRMS_NOMINAL_S:
+    if ts[0] - t0 > cadence_s or t1 - ts[-1] > cadence_s:
         return False
-    return all(b - a <= MRMS_NOMINAL_S for a, b in zip(ts, ts[1:]))
+    return all(b - a <= cadence_s for a, b in zip(ts, ts[1:]))
 
 
-def rain_outcome(frames, window):
+def rain_outcome(frames, window, cadence_s=MRMS_NOMINAL_S):
     """P0 outcome for one venue window (ws8, #84): exactly one of
       'hit'              >= 1 episode (a censored episode is still a hit; its onset_censored / end_censored flags say which time
                          is unknown);
-      'no_hit'           fully observed (no gap or edge over MRMS_NOMINAL_S) and no episode;
+      'no_hit'           fully observed (no gap or edge over cadence_s) and no episode;
       'unknown'          not refused but not fully observed, and no episode in what was observed ("no episode seen" is not no_hit);
       'missing:<cause>'  refused (DataGap), e.g. missing:mrms_gap.
     Returns {'outcome', 'episodes'}."""
     try:
-        eps = rain_episodes(frames, window)
+        eps = rain_episodes(frames, window, cadence_s)
     except DataGap as e:
         return {"outcome": "missing:" + e.cause, "episodes": []}
     if eps:
         return {"outcome": "hit", "episodes": eps}
-    return {"outcome": "no_hit" if _fully_observed(frames, window) else "unknown", "episodes": []}
+    return {"outcome": "no_hit" if _fully_observed(frames, window, cadence_s) else "unknown", "episodes": []}
 
 
 def lightning_outcome(flashes, file_starts, venue, window):
@@ -186,19 +197,21 @@ def lightning_outcome(flashes, file_starts, venue, window):
 def evaluate_windows(items):
     """Run both truths over many venue windows and count refusals by cause (ws8: report the refusal rate per event; if GLM
     gaps refuse more than ~10% of windows, a later candidate narrows the refusal to windows touching the decision).
-    items: [{'event', 'venue', 'window', 'frames', 'flashes', 'files'}]. The two truths are refused independently."""
+    items: [{'event', 'venue', 'window', 'frames', 'flashes', 'files', optional 'cadence_s' (default MRMS_NOMINAL_S)}].
+    The two truths are refused independently."""
     out = {"rain": [], "lightning": [], "refused": {"mrms_gap": 0, "glm_missing": 0}, "per_event": {}, "outcomes": []}
     for it in items:
         pe = out["per_event"].setdefault(it["event"], {"windows": 0, "rain_refused": 0, "lightning_refused": 0,
                                                        "rain_outcomes": {}, "lightning_outcomes": {}})
         pe["windows"] += 1
-        ro = rain_outcome(it["frames"], it["window"])["outcome"]
+        cad = it.get("cadence_s", MRMS_NOMINAL_S)
+        ro = rain_outcome(it["frames"], it["window"], cad)["outcome"]
         lo = lightning_outcome(it["flashes"], it["files"], it["venue"], it["window"])["outcome"]
         out["outcomes"].append((it["event"], it["window"], ro, lo))
         pe["rain_outcomes"][ro] = pe["rain_outcomes"].get(ro, 0) + 1
         pe["lightning_outcomes"][lo] = pe["lightning_outcomes"].get(lo, 0) + 1
         try:
-            out["rain"].append((it["event"], it["window"], rain_episodes(it["frames"], it["window"])))
+            out["rain"].append((it["event"], it["window"], rain_episodes(it["frames"], it["window"], cad)))
         except DataGap as e:
             out["refused"][e.cause] += 1
             pe["rain_refused"] += 1
