@@ -49,7 +49,7 @@ check("onset: 9 wet minutes is not an episode", E.rain_episodes(f, w) == [])
 f, w = series(range(60, 70))
 ep = E.rain_episodes(f, w)
 check("onset: 10 wet minutes starts an episode at the first wet frame", len(ep) == 1 and ep[0]["start"] == 60 * M)
-check("onset: and it ends at the first dry frame once dry >= 30 min", ep[0]["end"] == 70 * M and not ep[0]["right_censored"])
+check("onset: and it ends at the first dry frame once dry >= 30 min", ep[0]["end"] == 70 * M and not ep[0]["end_censored"])
 f, w = series(range(60, 70), rate=0.25)
 check("threshold: exactly 0.25 mm/h is wet", len(E.rain_episodes(f, w)) == 1)
 f, w = series(range(60, 70), rate=0.249)
@@ -79,21 +79,21 @@ check("end: after an end, a short wet run (5 min) is not a new episode", len(E.r
 # ---- censoring ----
 f, w = series(range(0, 5))
 ep = E.rain_episodes(f, w)
-check("left: wet at the window start is a left-censored episode, even if short", len(ep) == 1 and ep[0]["left_censored"] and ep[0]["start"] == 0)
+check("left: wet at the window start is a left-censored episode, even if short", len(ep) == 1 and ep[0]["onset_censored"] and ep[0]["start"] == 0)
 f, w = series(range(20, 40))
-check("left: an onset within 30 min of the start may be a gap's end -> left-censored", E.rain_episodes(f, w)[0]["left_censored"])
+check("left: an onset within 30 min of the start may be a gap's end -> left-censored", E.rain_episodes(f, w)[0]["onset_censored"])
 f, w = series(range(30, 50))
-check("left: an onset 30 min after the start is a real onset", not E.rain_episodes(f, w)[0]["left_censored"])
+check("left: an onset 30 min after the start is a real onset", not E.rain_episodes(f, w)[0]["onset_censored"])
 f, w = series(range(200, 240))
 ep = E.rain_episodes(f, w)
-check("right: raining at the window end -> no end, right-censored", ep[0]["end"] is None and ep[0]["right_censored"])
+check("right: raining at the window end -> no end, right-censored", ep[0]["end"] is None and ep[0]["end_censored"])
 f, w = series(list(range(150, 180)) + list(range(195, 240)))
 ep = E.rain_episodes(f, w)
 check("right: an episode with a gap that is raining again at the window end is kept, right-censored, with its gap",
-      len(ep) == 1 and ep[0]["right_censored"] and ep[0]["end"] is None and ep[0]["gaps"] == [(180 * M, 195 * M)])
+      len(ep) == 1 and ep[0]["end_censored"] and ep[0]["end"] is None and ep[0]["gaps"] == [(180 * M, 195 * M)])
 f, w = series(range(200, 220))
 ep = E.rain_episodes(f, w)
-check("right: dry for only 20 min at the end -> no end, right-censored, no gap", ep[0]["end"] is None and ep[0]["right_censored"] and ep[0]["gaps"] == [])
+check("right: dry for only 20 min at the end -> no end, right-censored, no gap", ep[0]["end"] is None and ep[0]["end_censored"] and ep[0]["gaps"] == [])
 f, w = series(range(231, 240))
 check("right: a 9-minute wet run cut off by the window end is not an episode", E.rain_episodes(f, w) == [])
 
@@ -151,13 +151,63 @@ items = [{"event": "A", "venue": CVG, "window": lw, "frames": good_f, "flashes":
 ev = E.evaluate_windows(items)
 check("refusals: counted by cause", ev["refused"] == {"mrms_gap": 2, "glm_missing": 2})
 check("refusals: rates per event, rain and lightning separately",
-      ev["per_event"]["A"] == {"windows": 2, "rain_refused": 1, "lightning_refused": 0, "rain_refusal_rate": 0.5, "lightning_refusal_rate": 0.0}
+      {k: ev["per_event"]["A"][k] for k in ("windows", "rain_refused", "lightning_refused", "rain_refusal_rate", "lightning_refusal_rate")}
+      == {"windows": 2, "rain_refused": 1, "lightning_refused": 0, "rain_refusal_rate": 0.5, "lightning_refusal_rate": 0.0}
       and ev["per_event"]["B"]["lightning_refusal_rate"] == 1.0 and ev["per_event"]["B"]["rain_refusal_rate"] == 0.5)
 check("refusals: a refused rain window doesn't refuse its lightning (independent)", len(ev["lightning"]) == 2 and len(ev["rain"]) == 2)
 try:
     E.rain_episodes(gap_f, lw)
 except E.DataGap as e:
     check("refusals: an MRMS gap carries cause mrms_gap", e.cause == "mrms_gap")
+
+# ---- P0 outcomes (ws8): hit / no_hit / unknown / missing:<cause>, mutually exclusive ----
+def spaced(step, n=240, wet=()):
+    """One frame every `step` seconds over a window of n minutes (dry unless the frame's minute is in wet)."""
+    fr = [(s, 1.0 if s // M in wet else 0.0) for s in range(0, n * M + 1, step)]
+    return fr, (0, n * M)
+
+
+check("constants: nominal MRMS cadence 2 min", E.MRMS_NOMINAL_S == 120)
+f, w = spaced(120)
+check("outcome: dry, frames every 120 s -> no_hit", E.rain_outcome(f, w)["outcome"] == "no_hit")
+f, w = spaced(120)
+f = f[:10] + f[11:]  # one 240 s gap: tolerated, not observed
+check("outcome: dry with one 240 s gap -> unknown (not refused, not no_hit)", E.rain_outcome(f, w)["outcome"] == "unknown")
+f, w = spaced(60)
+f = f[:10] + f[12:]  # a 180 s gap
+check("outcome: dry with a 180 s gap -> unknown", E.rain_outcome(f, w)["outcome"] == "unknown")
+f, w = spaced(60)
+f = f[:10] + f[11:]  # a 120 s gap
+check("outcome: dry with a 120 s gap -> no_hit (boundary)", E.rain_outcome(f, w)["outcome"] == "no_hit")
+f, w = spaced(60)
+f = [x for x in f if not (600 < x[0] < 600 + 241)]
+check("outcome: a 241+ s gap -> missing:mrms_gap", E.rain_outcome(f, w)["outcome"] == "missing:mrms_gap")
+f, w = spaced(60)
+f = f[3:]  # edge 180 s uncovered: tolerated, not observed
+check("outcome: window start uncovered for 180 s, dry -> unknown", E.rain_outcome(f, w)["outcome"] == "unknown")
+f, w = spaced(60)
+f = f[2:]
+check("outcome: window start uncovered for 120 s, dry -> no_hit", E.rain_outcome(f, w)["outcome"] == "no_hit")
+f, w = spaced(60, wet=range(100, 130))
+f = f[:10] + f[12:]
+r = E.rain_outcome(f, w)
+check("outcome: an episode in a window that is not fully observed is still a hit", r["outcome"] == "hit" and len(r["episodes"]) == 1)
+f, w = spaced(60, wet=range(0, 30))
+r = E.rain_outcome(f, w)
+check("outcome: a censored episode (wet at the start) is a hit with onset_censored set",
+      r["outcome"] == "hit" and r["episodes"][0]["onset_censored"] is True and r["episodes"][0]["end_censored"] is False)
+f, w = spaced(60, wet=range(220, 241))
+r = E.rain_outcome(f, w)
+check("outcome: rain to the window end is a hit with end_censored set", r["outcome"] == "hit" and r["episodes"][0]["end_censored"] is True)
+lw = (0, 3600)
+check("lightning outcome: a flash within 10 mi -> hit", E.lightning_outcome([(600, *near)], files(*lw), CVG, lw)["outcome"] == "hit")
+check("lightning outcome: no flash, all files -> no_hit", E.lightning_outcome([], files(*lw), CVG, lw)["outcome"] == "no_hit")
+check("lightning outcome: a missing file -> missing:glm_missing, never no_hit",
+      E.lightning_outcome([], [x for x in files(*lw) if x != 600], CVG, lw)["outcome"] == "missing:glm_missing")
+outs = {E.rain_outcome(*spaced(120))["outcome"], E.rain_outcome(*spaced(60, wet=range(100, 130)))["outcome"]}
+check("outcomes: exactly one label per window, from the four", outs <= {"hit", "no_hit", "unknown", "missing:mrms_gap"} and len(outs) == 2)
+check("evaluate_windows: outcome counts per event", ev["per_event"]["A"]["rain_outcomes"] == {"hit": 1, "missing:mrms_gap": 1}
+      and ev["per_event"]["B"]["lightning_outcomes"] == {"missing:glm_missing": 2} and len(ev["outcomes"]) == 4)
 
 print("%d failed" % len(FAILS))
 sys.exit(1 if FAILS else 0)
