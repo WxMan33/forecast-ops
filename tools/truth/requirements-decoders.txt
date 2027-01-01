@@ -1,0 +1,13 @@
+# M-13 decoder adapter (tools/truth/decoders.py): eccodes (GRIB2, MRMS PrecipRate) and h5py (NetCDF4, GLM L2 LCFA).
+# Register r23 rows cfgrib-eccodes, python-scientific and python-support (R and P CLEAR); preflight ALLOW, scope R.
+# Wheels only, hash-pinned for CPython 3.12 (the CI runner) and 3.13 on Linux x86_64. Install with:
+#   python -m pip install --require-hashes --only-binary :all: -r tools/truth/requirements-decoders.txt
+eccodes==2.50.0 --hash=sha256:1c391099685092ffba426741315230fbc9deb8b87e93b4330ba84df04144448c
+eccodeslib==2.50.2.38 --hash=sha256:551d21478dfb45fd411b573119d4fdda7046e96abc8bacf7deba1372fc31a93b --hash=sha256:7951cf2b6e5943ac3b637be7de67963daa06c208604bb0fe55b81dcae1714192
+eckitlib==2.5.1.38 --hash=sha256:b7620c301bb9febff5b53edbaf7b90de315be245a631ec49df2832efa5a2fd1f --hash=sha256:b5e7ce50d263e50fce44a5db1b9b7f852b15143c4b7254a99c99a8ffdb5b3ae8
+findlibs==0.1.5 --hash=sha256:48088b276ea3699422fb3921934db05f9eddfb3cd3fb689c39f5127a97350661
+cffi==2.1.1 --hash=sha256:c1453022f490d2459a11819d83ad1d586e9ff65a12ac3e705ffebd46d3685dcf --hash=sha256:a931079504ecc49efed7744c476a5c343a92fabf66dec2db95edb1b2fdc770e2
+pycparser==3.12 --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e
+attrs==26.1.0 --hash=sha256:c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309
+h5py==3.16.0 --hash=sha256:dfc21898ff025f1e8e67e194965a95a8d4754f452f83454538f98f8a3fcb207e --hash=sha256:9300ad32dea9dfc5171f94d5f6948e159ed93e4701280b0f508773b3f582f402
+numpy==2.3.5 --hash=sha256:0d8163f43acde9a73c2a33605353a4f1bc4798745a8b1d73183b28e5b435ae28 --hash=sha256:11e06aa0af8c0f05104d56450d6093ee639e15f24ecf62d417329d06e522e017

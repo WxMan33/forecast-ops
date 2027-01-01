@@ -137,6 +137,21 @@ jobs:
       - run: node tools/analytics/build.js --check
       - run: node tools/stamp-assets.js --check
 
+  truth-decoders:
+    # M-13 decoder adapter: eccodes (GRIB2) and h5py (NetCDF4) from hash-pinned wheels only (register r23 rows
+    # cfgrib-eccodes, python-scientific, python-support); synthetic files are built in the test, nothing is downloaded.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m venv --without-pip "$RUNNER_TEMP/dec"
+          python -m pip --python "$RUNNER_TEMP/dec/bin/python" install --require-hashes --only-binary :all: -r tools/truth/requirements-decoders.txt
+      - run: PATH="$RUNNER_TEMP/dec/bin:$PATH" python tests/truth-decoders.test.py
+
   live:
     runs-on: ubuntu-latest
     permissions:
