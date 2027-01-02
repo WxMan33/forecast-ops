@@ -1,0 +1,81 @@
+{
+ "issue_date": "2026-12-14",
+ "valid": [
+  "2026-12-15T12:00:00+00:00",
+  "2026-12-16T12:00:00+00:00"
+ ],
+ "spc_source": "https://www.spc.noaa.gov/climo/reports/261215_rpts_filtered_wind.csv",
+ "spc_sha256": "f772b9859fade8581aa6ebc706d9f22a5ba7ca2c08069182ec556ac15b9d4bce",
+ "qualifying_reports": {
+  "spc_all_wind": 2,
+  "spc_ge58mph": 0
+ },
+ "threshold": 0.05,
+ "arms": {
+  "lag_hrrr": {
+   "national": {
+    "report_points": 40,
+    "hits": 0,
+    "misses": 40,
+    "flagged_area_km2": 22050.0,
+    "false_alarm_area_km2": 22050.0
+   },
+   "florida_gulf_south": {
+    "report_points": 0,
+    "hits": 0,
+    "misses": 0,
+    "flagged_area_km2": 225.0,
+    "false_alarm_area_km2": 225.0
+   }
+  },
+  "lag_12z18": {
+   "national": {
+    "report_points": 40,
+    "hits": 1,
+    "misses": 39,
+    "flagged_area_km2": 28800.0,
+    "false_alarm_area_km2": 28575.0
+   },
+   "florida_gulf_south": {
+    "report_points": 0,
+    "hits": 0,
+    "misses": 0,
+    "flagged_area_km2": 1125.0,
+    "false_alarm_area_km2": 1125.0
+   }
+  },
+  "lag_full": {
+   "national": {
+    "report_points": 40,
+    "hits": 1,
+    "misses": 39,
+    "flagged_area_km2": 22725.0,
+    "false_alarm_area_km2": 22500.0
+   },
+   "florida_gulf_south": {
+    "report_points": 0,
+    "hits": 0,
+    "misses": 0,
+    "flagged_area_km2": 1125.0,
+    "false_alarm_area_km2": 1125.0
+   }
+  }
+ },
+ "lag_full_vs_lag_12z18": {
+  "national": {
+   "flagged_area_added_km2": 5850.0,
+   "flagged_area_removed_km2": 11925.0,
+   "report_points_gained": 0,
+   "report_points_lost": 0
+  },
+  "florida_gulf_south": {
+   "flagged_area_added_km2": 225.0,
+   "flagged_area_removed_km2": 225.0,
+   "report_points_gained": 0,
+   "report_points_lost": 0
+  }
+ },
+ "zero_report_window": false,
+ "flagged_area_by_region_km2": null,
+ "note": "display only; scores are in the preliminary scorecard"
+}
