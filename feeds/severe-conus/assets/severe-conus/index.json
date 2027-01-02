@@ -33,16 +33,16 @@
  },
  "cases": [
   {
-   "id": "current-2027-01-01",
-   "file": "current-2027-01-01.json",
-   "sha256": "cad3feef17d88ffc375b29704bd15163c9a93e34442520a42c71ef5a7659dec2",
+   "id": "current-2027-01-02",
+   "file": "current-2027-01-02.json",
+   "sha256": "88e6791114efa374e0ff02a0fc7ac97b602a960fe78e314bb85da611708949d7",
    "kind": "current",
-   "label": "Current run \u00b7 2027-01-01 12Z",
+   "label": "Current run \u00b7 2027-01-02 12Z",
    "description": "Current research run from today's audited HRRR inputs (no observed reports yet)",
-   "issue_date": "2027-01-01",
-   "model_init_time": "2027-01-01T12:00:00+00:00",
-   "valid_start": "2027-01-02T12:00:00+00:00",
-   "valid_end": "2027-01-03T12:00:00+00:00",
+   "issue_date": "2027-01-02",
+   "model_init_time": "2027-01-02T12:00:00+00:00",
+   "valid_start": "2027-01-03T12:00:00+00:00",
+   "valid_end": "2027-01-04T12:00:00+00:00",
    "report_points": null,
    "reports": {
     "status": "not_applicable",
@@ -283,7 +283,7 @@
    "passes": true
   }
  },
- "built_at": "2027-01-01T15:23:19.413034+00:00",
+ "built_at": "2027-01-02T15:19:55.322227+00:00",
  "protected_2025_outcomes_accessed": false,
  "reports_source": {
   "file": "StormEvents_details-ftp_v1.0_d2024_c20260728.csv.gz",
